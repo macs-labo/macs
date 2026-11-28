@@ -747,24 +747,25 @@ function definiteLikeIn(value, patterns) {
 }
 
 // 共通の JSON 配列キャッシュ付き照合ヘルパー
-let lastJsonStr = null;
-let lastParsedPatterns = null;
+const jsonPatternCache = new Map();
+const JSON_CACHE_LIMIT = 50;
 function likeInJson(value, jsonOrPattern) {
 	if (value === null || jsonOrPattern === null || typeof jsonOrPattern !== 'string') return false;
 
-	let patterns;
-	if (jsonOrPattern === lastJsonStr) {
-		patterns = lastParsedPatterns;
-	} else {
+	let patterns = jsonPatternCache.get(jsonOrPattern);
+	if (!patterns) {
 		try {
 			const parsed = JSON.parse(jsonOrPattern);
 			patterns = Array.isArray(parsed) ? parsed : [jsonOrPattern];
 		} catch (e) {
 			patterns = [jsonOrPattern];
 		}
-		lastJsonStr = jsonOrPattern;
-		lastParsedPatterns = patterns;
+		if (jsonPatternCache.size >= JSON_CACHE_LIMIT) {
+			jsonPatternCache.delete(jsonPatternCache.keys().next().value);
+		}
+		jsonPatternCache.set(jsonOrPattern, patterns);
 	}
+
 	return definiteLikeIn(value, patterns);
 }
 
