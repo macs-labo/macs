@@ -689,13 +689,28 @@ function _if(...args) {
 		case 7: return Boolean(args[0]) ? args[1] : Boolean(args[2]) ? arg[3] : Boolean(arg[4]) ? arg[5] : arg[6]; break;
 	}
 }
-
+const regexpCache = new Map();
+const REGEXP_CACHE_LIMIT = 200; // メモリ肥大化防止の上限
 function _regexp(pattern, target, opt = 'v') {
-	if (target === null || target === '') return false;
-	//return new RegExp(strconv(pattern, opt)).test(strconv(target, opt));
-	var optr = opt.toLowerCase();
+	if (target === null || target === '' || pattern === null) return false;
+
+	let optr = opt.toLowerCase();
 	if (optr.indexOf('v') >= 0) optr = 'r';
-	return new RegExp(strconv(pattern, optr)).test(strconv(target, opt));
+
+	const cacheKey = `${optr}\0${pattern}`;
+	let re = regexpCache.get(cacheKey);
+
+	if (!re) {
+		re = new RegExp(strconv(pattern, optr));
+		if (regexpCache.size >= REGEXP_CACHE_LIMIT) {
+			// 上限に達したら一番古いエントリを削除（簡易FIFO）
+			const firstKey = regexpCache.keys().next().value;
+			regexpCache.delete(firstKey);
+		}
+		regexpCache.set(cacheKey, re);
+	}
+
+	return re.test(strconv(target, opt));
 }
 
 function extnum(pattern, target, def = 0) {
@@ -713,48 +728,44 @@ function extnum(pattern, target, def = 0) {
  * @returns {boolean} - いずれかのパターンに一致すればtrue
  */
 function definiteLikeIn(value, patterns) {
-	// pattern のバリデーション
-	if (value === null || typeof value !== 'string') return false;
+	if (value === null || typeof value !== 'string' || !Array.isArray(patterns)) return false;
 
-	// patterns のバリデーションと正規化
-	if (patterns === null) return false;
-
-	let patternsArray = patterns; // 複数引数関数として登録しているせいか、文字列をひとつだけ指定しても array として渡される
-	if (patterns.length === 1) {
-		const pattern = patterns[0];
-		// pattern が文字列以外の場合は patternArray = JSON.paser(pattern) で patternArray が変化するので、事前にチェック
-		if (pattern === null || typeof pattern !== 'string') return false;
-		// JSON 文字列としてパースを試みる。失敗しても patternArray は変化しないので、エラーを補足しても何もしない。
-		try { patternsArray = JSON.parse(pattern); } catch (e) { }
-	}
-
-	// 各値に対して処理
-	for (const pattern of patternsArray) {
+	for (const pattern of patterns) {
 		if (pattern === null || typeof pattern !== 'string') continue;
 
-		// %が含まれない（完全一致）
 		if (!pattern.includes('%')) {
 			if (value === pattern) return true;
+		} else if (pattern.endsWith('%') && !pattern.substring(0, pattern.length - 1).includes('%')) {
+			if (value.startsWith(pattern.substring(0, pattern.length - 1))) return true;
+		} else if (pattern.startsWith('%') && !pattern.substring(1).includes('%')) {
+			if (value.endsWith(pattern.substring(1))) return true;
+		} else if (pattern.startsWith('%') && pattern.endsWith('%') && pattern.lastIndexOf('%') === pattern.length - 1) {
+			if (value.includes(pattern.substring(1, pattern.length - 1))) return true;
 		}
-		// prefix%
-		else if (pattern.endsWith('%') && !pattern.substring(0, pattern.length - 1).includes('%')) {
-			const prefix = pattern.substring(0, pattern.length - 1);
-			if (value.startsWith(prefix)) return true;
-		}
-		// %suffix
-		else if (pattern.startsWith('%') && !pattern.substring(1).includes('%')) {
-			const suffix = pattern.substring(1);
-			if (value.endsWith(suffix)) return true;
-		}
-		// %middle% (最初の%と最後の%のみ)
-		else if (pattern.startsWith('%') && pattern.endsWith('%') && pattern.lastIndexOf('%') === pattern.length - 1) {
-			const middle = pattern.substring(1, pattern.length - 1);
-			if (value.includes(middle)) return true;
-		}
-		// 複雑なパターンは非サポート（高速化のため）
 	}
-
 	return false;
+}
+
+// 共通の JSON 配列キャッシュ付き照合ヘルパー
+let lastJsonStr = null;
+let lastParsedPatterns = null;
+function likeInJson(value, jsonOrPattern) {
+	if (value === null || jsonOrPattern === null || typeof jsonOrPattern !== 'string') return false;
+
+	let patterns;
+	if (jsonOrPattern === lastJsonStr) {
+		patterns = lastParsedPatterns;
+	} else {
+		try {
+			const parsed = JSON.parse(jsonOrPattern);
+			patterns = Array.isArray(parsed) ? parsed : [jsonOrPattern];
+		} catch (e) {
+			patterns = [jsonOrPattern];
+		}
+		lastJsonStr = jsonOrPattern;
+		lastParsedPatterns = patterns;
+	}
+	return definiteLikeIn(value, patterns);
 }
 
 /*
@@ -877,20 +888,14 @@ function registerCustomFunctions() {
 		return _regexp(pattern, target, opt);
 	}, 3);
 
-/*
-		// values MACTH pattern: json array 対応日本語あいまい検索 LIKE
-	db.create_function('MATCH', function(pattern, values) {
-		return vagueMaches(pattern, values);
-	});
-	// MATCH(pattern, p1, p2 ...): % ワイルドカードのみ使える複数対象対応日本語あいまい検索 LIKE
-*/
-
+	// LIKE_IN（2引数: JSON配列 or 単一パターン / 可変長: スカラー複数指定）
+	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
 	// LIKE_IN(col, p1, p2 ... ,p10): % ワイルドカードのみ使える複数パターン対象 IN
-	db.create_function('LIKE_IN', function(value, ...patterns) {
-		return definiteLikeIn(value, patterns);
-	});
+	db.create_function('LIKE_IN', (value, ...patterns) => definiteLikeIn(value, patterns), -1);
+	// MATCH 演算子用（左辺 MATCH 右辺 -> SQLite内部では MATCH(右辺, 左辺) で呼ばれるため引数を反転）
+	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
 
-	// 正規表現の置換
+// 正規表現の置換
 	db.create_function('RE_REPLACE', function(pattern, target, replacement) {
 		return target.replace(new RegExp(pattern, 'g'), replacement);
 	}, 3);
@@ -906,7 +911,6 @@ function registerCustomFunctions() {
 	db.create_function('D_CONCAT', function(con, ...args) {
 		return d_concat(con, args);
 	});
-	//registerMultiArityFunction(db, 'D_CONCAT', 'con', 10,d_concat);
 
 	// ACFinder 互換 aggregate concat スカラー関数と重複する名前は使用できないため gn_concat に変更
 	db.create_aggregate('GN_CONCAT', {
