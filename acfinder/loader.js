@@ -1169,14 +1169,21 @@ function applySqlJsCompat(sqlite3) {
 			}
 		};
 
-		// ★ params が指定されたときだけ bind プロパティを追加する（undefined を渡さない）
 		if (params !== undefined) {
 			opts.bind = params;
 		}
 
 		origExec.call(this, opts);
 
-		for (const res of results) delete res._stmt;
+		// 結果が0件（undefined や空スロット）の要素があれば { columns: [], values: [] } に正規化
+		for (let i = 0; i < results.length; i++) {
+			if (!results[i]) {
+				results[i] = { columns: [], values: [] };
+			} else {
+				delete results[i]._stmt;
+			}
+		}
+
 		return results;
 	};
 
