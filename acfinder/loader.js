@@ -1175,16 +1175,21 @@ function applySqlJsCompat(sqlite3) {
 
 		origExec.call(this, opts);
 
-		// 結果が0件（undefined や空スロット）の要素があれば { columns: [], values: [] } に正規化
-		for (let i = 0; i < results.length; i++) {
-			if (!results[i]) {
-				results[i] = { columns: [], values: [] };
-			} else {
-				delete results[i]._stmt;
-			}
-		}
+		for (const res of results) delete res._stmt;
 
-		return results;
+		// ★ 存在しないインデックス（result[1] など）にアクセスされても
+		// result[1].values[0][0] が undefined エラーにならないよう Proxy で保護する
+		return new Proxy(results, {
+			get(target, prop, receiver) {
+				if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+					const idx = Number(prop);
+					if (!(idx in target)) {
+						return { columns: [], values: [['']] };
+					}
+				}
+				return Reflect.get(target, prop, receiver);
+			}
+		});
 	};
 
 	// 2. sql.js 互換 run(sql, params)
