@@ -1211,20 +1211,24 @@ function applySqlJsCompat(sqlite3) {
 			name: name,
 			arity: numArgs,
 			xStep: (pCtx, ...args) => {
-				const prevState = contexts.has(pCtx)
-					? contexts.get(pCtx)
+				// 同一グループで常に一意・不変となる集約コンテキストのポインタを取得
+				const aggKey = sqlite3.capi.sqlite3_aggregate_context(pCtx, 4);
+				const prevState = contexts.has(aggKey)
+					? contexts.get(aggKey)
 					: (init ? init() : undefined);
 				const nextState = step(prevState, ...args);
-				contexts.set(pCtx, nextState);
+				contexts.set(aggKey, nextState);
 			},
 			xFinal: (pCtx) => {
-				const finalState = contexts.has(pCtx)
-					? contexts.get(pCtx)
+				// 0件ヒット時は新規確保を避けるため nBytes = 0 で問い合わせる（未確保なら 0 が返る）
+				const aggKey = sqlite3.capi.sqlite3_aggregate_context(pCtx, 0);
+				const finalState = (aggKey && contexts.has(aggKey))
+					? contexts.get(aggKey)
 					: (init ? init() : undefined);
 				try {
 					return finalize ? finalize(finalState) : finalState;
 				} finally {
-					contexts.delete(pCtx);
+					if (aggKey) contexts.delete(aggKey);
 				}
 			}
 		});
