@@ -781,18 +781,6 @@ function registerCustomFunctions() {
 		return x === null || x === '' ? y : x;
 	}, 2);
 
-	// ACFinder 互換 if ネスト付き
-	db.create_function('IF', function(...args) {
-		if (args.length < 1) throw 'Wrong number of arguments to function if()';
-		for (let i = 0; i + 1 < args.length; i += 2) {
-			const cond = args[i];
-			// NULL や 0 は偽、数値変換できる文字列は数値化して 0 以外なら真
-			const isTrue = cond !== null && cond !== 0 && Number(cond) !== 0;
-			if (isTrue) return args[i + 1];
-		}
-		return args.length % 2 === 1 ? args[args.length - 1] : null;
-	});
-
 	// ACFinder 互換 extnum
 	db.create_function('EXTNUM', (pattern, target) => extnum(pattern, target), 2);
 	db.create_function('EXTNUM', (pattern, target, def) => extnum(pattern, target, def), 3);
@@ -808,53 +796,62 @@ function registerCustomFunctions() {
 	db.create_function('REGEXP', (pattern, target) => _regexp(pattern, target), 2);
 	db.create_function('REGEXP', (pattern, target, opt) => _regexp(pattern, target, opt), 3);
 
-	// LIKE_IN（2引数: JSON配列 or 単一パターン / 可変長: スカラー複数指定）
-	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
-	// LIKE_IN(col, p1, p2, ...): % ワイルドカードのみ使える複数パターン対象 IN
-	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -1);
-	// MATCH 演算子用（左辺 MATCH 右辺 -> SQLite内部では MATCH(右辺, 左辺) で呼ばれるため引数を反転）
-	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
-
 	// 正規表現の置換
 	db.create_function('RE_REPLACE', (pattern, target, replacement) => target.replace(new RegExp(pattern, 'g'), replacement), 3);
 
-	// N_CONCAT(con, p1, p2, ...): ACFinder の scalar concat 相当。重複文字列は連結しない。
-	// ACfinder 互換 concat は廃止 今後は n_concat を使ってね
+	// 共通の引数不足エラー関数
+	const wrongArgNum = (name) => () => { throw `Wrong number of arguments to function ${name}()`; };
+
+	// IF（0〜1引数: エラー / 2引数以上: 可変長ネスト）
+	db.create_function('IF', wrongArgNum('if'), 0);
+	db.create_function('IF', wrongArgNum('if'), 1);
+	db.create_function('IF', (...args) => {
+		for (let i = 0; i + 1 < args.length; i += 2) {
+			const cond = args[i];
+			if (cond !== null && cond !== 0 && Number(cond) !== 0) return args[i + 1];
+		}
+		return args.length % 2 === 1 ? args[args.length - 1] : null;
+	}, -1);
+
+	// LIKE_IN（0〜1引数: エラー / 2引数: JSON配列 / 3引数以上: 可変長スカラー）
+	db.create_function('LIKE_IN', wrongArgNum('like_in'), 0);
+	db.create_function('LIKE_IN', wrongArgNum('like_in'), 1);
+	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
+	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -1);
+
+	// N_CONCAT（0〜1引数: エラー / 2引数: 集約関数誘導エラー / 3引数以上: 可変長）
+	db.create_function('N_CONCAT', wrongArgNum('n_concat'), 0);
+	db.create_function('N_CONCAT', wrongArgNum('n_concat'), 1);
+	db.create_function('N_CONCAT', () => { throw 'Wrong number of arguments to function n_concat(), use aggregate function gn_concat()'; }, 2);
 	db.create_function('N_CONCAT', (con, ...args) => {
 		if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
-		//if (args === null) return;
-		args = args.filter(v => v !== undefined);
-		if (args.length === 1) throw 'Wrong number of arguments to function n_concat(), use aggregate function gn_concat()';
 		const recon = preg_quote(con);
-		var res = '';
+		let res = '';
 		for (const arg of args) {
-			if(arg === null || arg === '') continue;
-			let pats = arg.split(con);
-			for (const s of pats) {
-				let pat = preg_quote(s);
-				let re = new RegExp(`(^|${recon})${pat}(${recon}|$)`);
+			if (arg === null || arg === '') continue;
+			for (const s of arg.split(con)) {
+				const re = new RegExp(`(^|${recon})${preg_quote(s)}(${recon}|$)`);
 				if (!res.match(re)) res += res ? con + s : s;
 			}
 		}
 		return res;
-	});
+	}, -1);
 
-	// D_CONCAT(con, p1, p2, ...): ACFinder の scalar concat2 相当。QLite3 の concat_ws と等価。連結文字列の重複を許容。
-	// ACfinder 互換 concat2 は廃止 今後は d_concat または sqlite 標準 concat_ws を使ってね
+	// D_CONCAT（0〜1引数: エラー / 2引数: 集約関数誘導エラー / 3引数以上: 可変長）
+	db.create_function('D_CONCAT', wrongArgNum('d_concat'), 0);
+	db.create_function('D_CONCAT', wrongArgNum('d_concat'), 1);
+	db.create_function('D_CONCAT', () => { throw 'Wrong number of arguments to function d_concat(), use aggregate function gd_concat()'; }, 2);
 	db.create_function('D_CONCAT', (con, ...args) => {
 		if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
-		//if (args === null) return;
-		args = args.filter(v => v !== undefined);
-		if (args.length === 1) throw 'Wrong number of arguments to function d_concat(), use aggregate function gd_concat()';
-		var res = '';
+		let res = '';
 		for (const arg of args) {
-			if(arg === null || arg === '') continue;
+			if (arg === null || arg === '') continue;
 			res += res ? con + arg : arg;
 		}
 		return res;
-	});
+	}, -1);
 
-	// ACFinder 互換 aggregate concat スカラー関数と重複する名前は使用できないため gn_concat に変更
+	// ACFinder 互換 aggregate concat 名称は gn_concat に変更
 	db.create_aggregate('GN_CONCAT', {
 		init: () => '',
 		step: (res, con, col) => {
@@ -876,7 +873,7 @@ function registerCustomFunctions() {
 		finalize: res => res
 	}, 2);
 
-	// ACFinder 互換 aggregate d_concat スカラー関数と重複する名前は使用できないため gd_concat に変更
+	// ACFinder 互換 aggregate concat2 名称は gd_concat に変更
 	db.create_aggregate('GD_CONCAT', {
 		init: () => '',
 		step: (res, con, col) => {
