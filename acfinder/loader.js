@@ -674,7 +674,7 @@ function extnum(pattern, target, def = 0) {
  * @param {string[]} patterns - パターンの配列
  * @returns {boolean} - いずれかのパターンに一致すればtrue
  */
-function definiteLikeIn(value, patterns) {
+function likeInCore(value, patterns) {
 	if (value === null || typeof value !== 'string' || !Array.isArray(patterns)) return false;
 
 	for (const pattern of patterns) {
@@ -713,7 +713,7 @@ function likeInJson(value, jsonOrPattern) {
 		jsonPatternCache.set(jsonOrPattern, patterns);
 	}
 
-	return definiteLikeIn(value, patterns);
+	return likeInCore(value, patterns);
 }
 
 /*
@@ -798,9 +798,7 @@ function registerCustomFunctions() {
 	db.create_function('EXTNUM', (pattern, target, def) => extnum(pattern, target, def), 3);
 
 	// ACFinder 互換 explode
-	db.create_function('EXPLODE', function(dlm, src, num) {
-		return src.split(preg_quote(dlm))[num];
-	}, 3);
+	db.create_function('EXPLODE', (dlm, src, num) => src.split(preg_quote(dlm))[num], 3);
 
 	// ACFinder 互換 strconv (標準であいまい検索 OFF)
 	db.create_function('STRCONV', (str) => strconv(str), 1);
@@ -812,19 +810,17 @@ function registerCustomFunctions() {
 
 	// LIKE_IN（2引数: JSON配列 or 単一パターン / 可変長: スカラー複数指定）
 	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
-	// LIKE_IN(col, p1, p2 ... ,p10): % ワイルドカードのみ使える複数パターン対象 IN
-	db.create_function('LIKE_IN', (value, ...patterns) => definiteLikeIn(value, patterns), -1);
+	// LIKE_IN(col, p1, p2, ...): % ワイルドカードのみ使える複数パターン対象 IN
+	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -1);
 	// MATCH 演算子用（左辺 MATCH 右辺 -> SQLite内部では MATCH(右辺, 左辺) で呼ばれるため引数を反転）
 	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
 
-// 正規表現の置換
-	db.create_function('RE_REPLACE', function(pattern, target, replacement) {
-		return target.replace(new RegExp(pattern, 'g'), replacement);
-	}, 3);
+	// 正規表現の置換
+	db.create_function('RE_REPLACE', (pattern, target, replacement) => target.replace(new RegExp(pattern, 'g'), replacement), 3);
 
-	// N_CONCAT(con, p1, p2, ... ,p10): ACFinder の scalar concat 相当。重複文字列は連結しない。
+	// N_CONCAT(con, p1, p2, ...): ACFinder の scalar concat 相当。重複文字列は連結しない。
 	// ACfinder 互換 concat は廃止 今後は n_concat を使ってね
-	db.create_function('N_CONCAT', function(con, ...args) {
+	db.create_function('N_CONCAT', (con, ...args) => {
 		if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
 		//if (args === null) return;
 		args = args.filter(v => v !== undefined);
@@ -843,9 +839,9 @@ function registerCustomFunctions() {
 		return res;
 	});
 
-	// D_CONCAT(con, p1, p2 ... ,p10): ACFinder の scalar concat2 相当。QLite3 の concat_ws と等価。連結文字列の重複を許容。
+	// D_CONCAT(con, p1, p2, ...): ACFinder の scalar concat2 相当。QLite3 の concat_ws と等価。連結文字列の重複を許容。
 	// ACfinder 互換 concat2 は廃止 今後は d_concat または sqlite 標準 concat_ws を使ってね
-	db.create_function('D_CONCAT', function(con, ...args) {
+	db.create_function('D_CONCAT', (con, ...args) => {
 		if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
 		//if (args === null) return;
 		args = args.filter(v => v !== undefined);
