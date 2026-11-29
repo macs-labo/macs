@@ -636,59 +636,6 @@ function strconv(str, opt = 'v') {
 	return str;
 }
 
-function n_concat(con, args) {
-	if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
-	//if (args === null) return;
-	args = args.filter(v => v !== undefined);
-	if (args.length == 1) {
-		const arg = args[0];
-		if (arg === null || typeof arg !== 'string') return;
-		args = JSON.parse(arg); // JSON 文字列としてパースを試みる。失敗してもスカラー文字として配列化する必要なし
-	}
-	if (args.length == 1) throw 'Wrong number of arguments to function n_concat(), use aggregate function gn_concat()';
-	const recon = preg_quote(con);
-	var res = '';
-	for (const arg of args) {
-		if(arg === null || arg === '') continue;
-		let pats = arg.split(con);
-		for (const s of pats) {
-			let pat = preg_quote(s);
-			let re = new RegExp(`(^|${recon})${pat}(${recon}|$)`);
-			if (!res.match(re)) res += res ? con + s : s;
-		}
-	}
-	return res;
-}
-
-function d_concat(con, args) {
-	if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
-	//if (args === null) return;
-	args = args.filter(v => v !== undefined);
-	if (args.length == 1) {
-		const arg = args[0];
-		if (arg === null || typeof arg !== 'string') return;
-		args = JSON.parse(arg);  // JSON 文字列としてパースを試みる。失敗してもスカラー文字として配列化する必要なし
-	}
-	if (args.length == 1) throw 'Wrong number of arguments to function d_concat(), use aggregate function gd_concat()';
-	var res = '';
-	for (const arg of args) {
-		if(arg === null || arg === '') continue;
-		res += res ? con + arg : arg;
-	}
-	return res;
-}
-
-function _if(...args) {
-	args = args.filter(v => v !== undefined);
-	switch(args.length) {
-		case 2: return Boolean(args[0]) ? args[1] : null; break;
-		case 3: return Boolean(args[0]) ? args[1] : args[2]; break;
-		case 4: return Boolean(args[0]) ? args[1] : Boolean(args[2]) ? arg[3] : null; break;
-		case 5: return Boolean(args[0]) ? args[1] : Boolean(args[2]) ? arg[3] : arg[4]; break;
-		case 6: return Boolean(args[0]) ? args[1] : Boolean(args[2]) ? arg[3] : Boolean(arg[4]) ? arg[5] : null; break;
-		case 7: return Boolean(args[0]) ? args[1] : Boolean(args[2]) ? arg[3] : Boolean(arg[4]) ? arg[5] : arg[6]; break;
-	}
-}
 const regexpCache = new Map();
 const REGEXP_CACHE_LIMIT = 200; // メモリ肥大化防止の上限
 function _regexp(pattern, target, opt = 'v') {
@@ -721,7 +668,7 @@ function extnum(pattern, target, def = 0) {
 	return r;
 }
 
-	/**
+/**
  * SQLiteのLIKE演算子（%のみ）と等価なロジック
  * @param {string} value - 比較対象のカラム値
  * @param {string[]} patterns - パターンの配列
@@ -834,39 +781,21 @@ function registerCustomFunctions() {
 		return x === null || x === '' ? y : x;
 	}, 2);
 
-	// ACFinder 互換 if
-	db.create_function('IF', function(cond1, true1) {
-		//return _if(cond1, true1);
-		return Boolean(cond1) ? true1 : null;
-	}, 2);
-	db.create_function('IF', function(cond1, true1, false1) {
-		//return _if(cond1, true1, false1);
-		return Boolean(cond1) ? true1 : false1;
-	}, 3);
-	db.create_function('IF2', function(cond1, true1, cond2, true2) {
-		//return _if(cond1, true1, cond2, true2);
-		return Boolean(cond1) ? true1 : (Boolean(cond2) ? true2 : null);
-	}, 4);
-	db.create_function('IF2', function(cond1, true1, cond2, true2, false2) {
-		//return _if(cond1, true1, cond2, true2, false2);
-		return Boolean(cond1) ? true1 : (Boolean(cond2) ? true2 : false2);
-	}, 5);
-	db.create_function('IF3', function(cond1, true1, cond2, true2, cond3, true3) {
-		//return _if(cond1, true1, cond2, true2, cond3, true3);
-		return Boolean(cond1) ? true1 : (Boolean(cond2) ? true2 : (Boolean(cond3) ? true3 : null));
-	}, 6);
-	db.create_function('IF3', function(cond1, true1, cond2, true2, cond3, true3, false3) {
-		//return _if(cond1, true1, cond2, true2, cond3, true3, false3);
-		return Boolean(cond1) ? true1 : (Boolean(cond2) ? true2 : (Boolean(cond3) ? true3 : false3));
-	}, 7);
+	// ACFinder 互換 if ネスト付き
+	db.create_function('IF', function(...args) {
+		if (args.length < 1) throw 'Wrong number of arguments to function if()';
+		for (let i = 0; i + 1 < args.length; i += 2) {
+			const cond = args[i];
+			// NULL や 0 は偽、数値変換できる文字列は数値化して 0 以外なら真
+			const isTrue = cond !== null && cond !== 0 && Number(cond) !== 0;
+			if (isTrue) return args[i + 1];
+		}
+		return args.length % 2 === 1 ? args[args.length - 1] : null;
+	});
 
 	// ACFinder 互換 extnum
-	db.create_function('EXTNUM', function(pattern, target) {
-		return extnum(pattern, target);
-	}, 2);
-	db.create_function('EXTNUM', function(pattern, target, def) {
-		return extnum(pattern, target, def);
-	}, 3);
+	db.create_function('EXTNUM', (pattern, target) => extnum(pattern, target), 2);
+	db.create_function('EXTNUM', (pattern, target, def) => extnum(pattern, target, def), 3);
 
 	// ACFinder 互換 explode
 	db.create_function('EXPLODE', function(dlm, src, num) {
@@ -874,20 +803,12 @@ function registerCustomFunctions() {
 	}, 3);
 
 	// ACFinder 互換 strconv (標準であいまい検索 OFF)
-	db.create_function('STRCONV', function(str) {
-		return strconv(str);
-	}, 1);
-	db.create_function('STRCONV', function(str, opt) {
-		return strconv(str, opt);
-	}, 2);
+	db.create_function('STRCONV', (str) => strconv(str), 1);
+	db.create_function('STRCONV', (str, opt) => strconv(str, opt), 2);
 
 	// ACFinder 互換 regexp
-	db.create_function('REGEXP', function(pattern, target) {
-		return _regexp(pattern, target);
-	}, 2);
-	db.create_function('REGEXP', function(pattern, target, opt) {
-		return _regexp(pattern, target, opt);
-	}, 3);
+	db.create_function('REGEXP', (pattern, target) => _regexp(pattern, target), 2);
+	db.create_function('REGEXP', (pattern, target, opt) => _regexp(pattern, target, opt), 3);
 
 	// LIKE_IN（2引数: JSON配列 or 単一パターン / 可変長: スカラー複数指定）
 	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
@@ -904,13 +825,37 @@ function registerCustomFunctions() {
 	// N_CONCAT(con, p1, p2, ... ,p10): ACFinder の scalar concat 相当。重複文字列は連結しない。
 	// ACfinder 互換 concat は廃止 今後は n_concat を使ってね
 	db.create_function('N_CONCAT', function(con, ...args) {
-		return n_concat(con, args);
+		if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
+		//if (args === null) return;
+		args = args.filter(v => v !== undefined);
+		if (args.length === 1) throw 'Wrong number of arguments to function n_concat(), use aggregate function gn_concat()';
+		const recon = preg_quote(con);
+		var res = '';
+		for (const arg of args) {
+			if(arg === null || arg === '') continue;
+			let pats = arg.split(con);
+			for (const s of pats) {
+				let pat = preg_quote(s);
+				let re = new RegExp(`(^|${recon})${pat}(${recon}|$)`);
+				if (!res.match(re)) res += res ? con + s : s;
+			}
+		}
+		return res;
 	});
 
 	// D_CONCAT(con, p1, p2 ... ,p10): ACFinder の scalar concat2 相当。QLite3 の concat_ws と等価。連結文字列の重複を許容。
 	// ACfinder 互換 concat2 は廃止 今後は d_concat または sqlite 標準 concat_ws を使ってね
 	db.create_function('D_CONCAT', function(con, ...args) {
-		return d_concat(con, args);
+		if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
+		//if (args === null) return;
+		args = args.filter(v => v !== undefined);
+		if (args.length === 1) throw 'Wrong number of arguments to function d_concat(), use aggregate function gd_concat()';
+		var res = '';
+		for (const arg of args) {
+			if(arg === null || arg === '') continue;
+			res += res ? con + arg : arg;
+		}
+		return res;
 	});
 
 	// ACFinder 互換 aggregate concat スカラー関数と重複する名前は使用できないため gn_concat に変更

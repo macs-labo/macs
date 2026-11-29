@@ -349,7 +349,7 @@ function initPaRec() {
 		if (selectedChemValue) {
 			// Step 2 で選択された薬剤をリストに追加
 			// selectedChemValue は "tusho;kjiki;hoho;kaisu" 形式の文字列
-			const [tsusho, jiki, hoho, kaisu] = selectedChemValue.split(';');
+			const [tsusho, jiki, hoho, kaisu] = selectedChemValue.split(';').map((v, i) => (i > 0 && !v) ? '-' : v);
 			const chemObject = {
 				yakuzai: tsusho,
 				jiki: jiki,
@@ -364,6 +364,9 @@ function initPaRec() {
 			// Step 3 を解放して表示
 			updateStepBar(planSwiper, Math.max(planSwiper.maxReachedStep, 2));
 			setPlanRecord();
+			// step.2 に戻ったとき直前の選択が残らないよう、radio の選択状態を解除する
+			document.querySelectorAll('#planChemWrapper input[type="radio"][name="chemSelect"]:checked')
+				.forEach(radio => { radio.checked = false; });
 		}
 	});
 	planChemManager.init({ title: '薬剤選択', showCategory: true });
@@ -452,7 +455,7 @@ async function setupPlanChem(moveThis = true) {
 			create temp view tv_tsushoTekiyo2 as
 			select distinct
 				tsusho, shurui, zaikei, seizaidokusei, sakumotsu, byochu, mokuteki, baisu, ekiryo,
-				ifnull(jiki, '-') as jiki, ifnull(kaisu, '-') as kaisu, ifnull(hoho, '-') as hoho,
+				ifnull(nullif(trim(jiki), ''), '-') as jiki, ifnull(nullif(trim(kaisu), ''), '-') as kaisu, ifnull(nullif(trim(hoho), ''), '-') as hoho,
 				iif(basho = '-', null, basho) as basho, iif(jikan = '-', null, jikan) as jikan, iif(ondo ='-', null, ondo) as ondo,
 				iif(dojo = '-', null, dojo) as dojo, iif(chitai ='-', null, chitai) as chitai, tekiyaku,
 				seibun1, yuko1, ifnull(kaisu1, '-') as kaisu1, mid1, keito1, rem1, risk1,
@@ -499,7 +502,8 @@ async function setupPlanChem(moveThis = true) {
 				const hoho = row.hoho === '-' ? '方法無指定' : row.hoho;
 				const kaisu = row.kaisu === '-' ? '回数無指定' : row.kaisu;
 				const kubun = `${jiki};${hoho};${kaisu}`;
-				const id = `${tsusho};${kubun}`;
+				// radio の value/id には表示用の「○○無指定」ではなく薬剤データの '-' をそのまま使う
+				const id = `${tsusho};${row.jiki};${row.hoho};${row.kaisu}`;
 				const tekiyo =`${kubun}|${row.tekiyo}`;
 				//const bango = row.bango;
 				//const name = `${bango} ${row.meisho}`;
@@ -1103,17 +1107,18 @@ async function loadPlanFromJson(data) {
 	try {
 		const loadedPlan = data.plan || data.planList;
 		if (!loadedPlan) throw new Error('Invalid format');
+		// json データの jiki, kaisu が空文字列の場合 '-' に正規化
+		loadedPlan.forEach(item => {
+			item.jiki = item.jiki || '-';
+			item.kaisu = item.kaisu || '-';
+			item.hoho = item.hoho || '-';
+		});
 
 		// 前回のDB登録更新日取得
 		dbUpdateText = data.dataset;
 		// 選択作物の初期化と再設定
 		planCropManager.checkedCrops = data.crops || [];
-		// json データの jiki, kaisu が空文字列の場合 '-' に正規化して planList に格納
-		planList = loadedPlan.map(item => ({
-			...item,
-			jiki: item.jiki || '-',
-			kaisu: item.kaisu || '-'
-		}));
+		planList = loadedPlan;
 
 		stages = data.stages || {};
 		harvest = data.harvest || {};
@@ -1153,7 +1158,10 @@ function dispHoho(hoho) {
 function makeTimingCell(month, period, date, onchange, idPrefix, idSuffix) {
 	const periodStr = (month && period) ? `${month}月${period}` : '';
 	const isDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date);
+	// Display YY-MM-DD format, but keep full date in input value and data-fulldate
+	//const displayVal = isDate ? formatToYYMMDD(date) : periodStr || '';
 	const displayVal = isDate ? date : periodStr || '';
+	//const defaultDate = getTimingPickerDefault(date, periodStr);
 	const uniqueId = idPrefix + Math.random().toString(36).substring(2, 7) + '_' + Date.now() + '_' + idSuffix;
 	const key = typeof idSuffix === 'string' ? `'${idSuffix}'` : idSuffix;
 
@@ -1202,6 +1210,7 @@ async function setPlanRecord() {
 		const crops = planCropManager.checkedCrops.map(item => item.sakumotsu);
 
 		let res = null;
+		const registeredKeys = new Set();
 		if (crops.length > 0 && uniqueKeys) {
 			const sql = `
 				select yuko1 as seibun, max(kaisu1) as seibunkaisu, mid1 as rac, iif(instr(mid1, 'F:'), replace(rem1, 'FRAC系統名: ', ''), keito1) as keito, risk1 as rem, jiki, hoho, kaisu, tsusho FROM t_planTekiyo WHERE tsusho IN (${uniqueKeys}) AND yuko1 IS NOT NULL group by tsusho, jiki, hoho, kaisu
@@ -1212,6 +1221,9 @@ async function setPlanRecord() {
 			`;
 			console.log('${uniqueKeys} = {', uniqueKeys, '}');
 			res = db.exec(sql);
+			// 有効成分を持たない剤（展着剤等）は上記に出ないため、登録の有無は適用テーブルで別途判定する
+			const regRes = db.exec(`select distinct tsusho, jiki, hoho, kaisu from t_planTekiyo where tsusho IN (${uniqueKeys})`);
+			(regRes?.[0]?.values || []).forEach(row => registeredKeys.add(JSON.stringify(row)));
 		}
 
 		// 集計結果が取得できたか（未取得時は全行 missing 扱いになるので削除ボタンの安全弁にする）
@@ -1267,7 +1279,7 @@ async function setPlanRecord() {
 
 			// 現在の農薬登録情報で登録が見つからない薬剤（.missing-row と同じ条件でインデックスを収集）
 			const keyTsusho = JSON.stringify([yakuzai, jiki, hoho, kaisu]);
-			const isMissing = !tsushoLimit.get(keyTsusho);
+			const isMissing = !tsushoLimit.get(keyTsusho) && !registeredKeys.has(keyTsusho);
 			if (isMissing) missingPlanIndexes.push(i);
 
 			html += `<tr class="${i % 2 === 0 ? '' : 'even-row'}${isMissing ? ' missing-row' : ''}">` +
