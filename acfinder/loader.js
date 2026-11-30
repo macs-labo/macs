@@ -1093,20 +1093,23 @@ function applySqlJsCompat(sqlite3) {
 
 		const results = [];
 		let currentResult = null;
+		let currentValues = null;
 
 		const opts = {
 			sql: sql,
 			rowMode: 'array',
 			callback: function (row, stmt) {
 				if (!currentResult || currentResult._stmt !== stmt) {
+					currentValues = [];
 					currentResult = {
 						columns: stmt.getColumnNames(),
-						values: [],
+						values: currentValues,
 						_stmt: stmt
 					};
 					results.push(currentResult);
 				}
-				currentResult.values.push(row);
+				//currentResult.values.push(row);
+				currentValues.push(row);
 			}
 		};
 
