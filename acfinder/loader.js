@@ -819,6 +819,9 @@ function registerCustomFunctions() {
 	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
 	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -1);
 
+	// MATCH 演算子用（左辺 MATCH 右辺 -> SQLite内部では MATCH(右辺, 左辺) で呼ばれるため引数を反転）
+	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
+
 	// N_CONCAT（0〜1引数: エラー / 2引数: 集約関数誘導エラー / 3引数以上: 可変長）
 	db.create_function('N_CONCAT', wrongArgNum('n_concat'), 0);
 	db.create_function('N_CONCAT', wrongArgNum('n_concat'), 1);
