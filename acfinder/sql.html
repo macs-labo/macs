@@ -21,8 +21,6 @@
 <!-- 本プロジェクト共通外部ライブラリ -->
 <!-- sqlite-wasm ライブラリ -->
 <script src="https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm@3.51.1-build2/sqlite-wasm/jswasm/sqlite3.js"></script>
-<!-- SQL.js ライブラリ -->
-<!-- <script src="https://cdn.jsdelivr.net/npm/sql.js@1.14.2/dist/sql-wasm.min.js"></script> -->
 <!-- JSZip.js ライブラリ -->
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <!-- ExcelJS ライブラリ -->
@@ -2017,41 +2015,6 @@ function analyzeSqlContext(text, idx) {
 	return { kind, schema: schemaQ, qualifier, word, prefix, quote, refs };
 }
 
-// ---- DB 問い合わせ ----
-/*
-function sqlRows(sql, params) {
-	const stmt = db.prepare(sql);
-	try {
-		if (params) stmt.bind(params);
-		const rows = [];
-		while (stmt.step()) rows.push(stmt.get());
-		return rows;
-	} finally {
-		stmt.free();
-	}
-}
-*/
-
-// スキーマ一覧（名前解決の優先順: temp → main → attach 済み）とテーブル・ビュー一覧を取得
-/*
-function sqlSnapshot() {
-	const names = ["temp", "main"];
-	try {
-		sqlRows("PRAGMA database_list").forEach(r => {
-			if (!names.some(n => n.toLowerCase() === String(r[1]).toLowerCase())) names.push(r[1]);
-		});
-	} catch (e) { console.warn("database_list failed:", e); }
-	const objs = [];
-	names.forEach(schema => {
-		const master = schema.toLowerCase() === "temp" ? "sqlite_temp_master" : '"' + schema.replace(/"/g, '""') + '".sqlite_master';
-		try {
-			sqlRows("SELECT name, type FROM " + master + " WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")
-				.forEach(r => objs.push({ schema, name: r[0], type: r[1] }));
-		} catch (e) { console.warn("schema " + schema + " not readable:", e); }
-	});
-	return { schemas: names, objs };
-}
-*/
 // スキーマ一覧（名前解決の優先順: temp → main → attach 済み）とテーブル・ビュー一覧を取得
 function sqlSnapshot() {
 	const names = ["temp", "main"];
@@ -2075,17 +2038,6 @@ function sqlSnapshot() {
 }
 
 // 指定テーブルのカラム名を取得（pragma_table_info にスキーマも渡す）
-/*
-function sqlGetColumns(schema, table) {
-	try {
-		return sqlRows("SELECT name, type, pk FROM pragma_table_info(?, ?)", [table, schema])
-			.map(r => ({ name: r[0], type: r[1], pk: r[2] }));
-	} catch (e) {
-		console.warn("pragma_table_info failed for " + schema + "." + table + ":", e);
-		return [];
-	}
-}
-*/
 function sqlGetColumns(schema, table) {
 	try {
 		return db.exec({
@@ -2101,33 +2053,31 @@ function sqlGetColumns(schema, table) {
 }
 
 // pragma function_list から関数の一覧を取得（同名でも引数の数が違うものは別候補。narg が負の値は可変長）
-/*
 function sqlGetFunctions() {
 	const map = new Map();
-	try {
-		sqlRows("PRAGMA function_list").forEach(r => {
-			const name = r[0], type = r[2], narg = r[4];
-			const key = name.toLowerCase() + "\0" + narg;
-			if (!map.has(key)) map.set(key, { name, narg, types: new Set() }); // 文字コード違いの重複を除く
-			map.get(key).types.add(type);
-		});
-	} catch (e) { console.warn("function_list failed:", e); }
-	return Array.from(map.values()).sort((a, b) =>
-		a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
-}
-*/
-function sqlGetFunctions() {
-	const map = new Map();
+	const variadicNames = new Set(); // narg = -1 を持つ関数名（小文字）を記録
+
 	try {
 		db.exec({ sql: "PRAGMA function_list", returnValue: 'resultRows', rowMode: 'object' }).forEach(r => {
 			const { name, type, narg } = r;
-			const key = name.toLowerCase() + "\0" + narg;
+			const lowerName = name.toLowerCase();
+			if (narg === -1) variadicNames.add(lowerName);
+
+			const key = lowerName + "\0" + narg;
 			if (!map.has(key)) map.set(key, { name, narg, types: new Set() }); // 文字コード違いの重複を除く
 			map.get(key).types.add(type);
 		});
 	} catch (e) { console.warn("function_list failed:", e); }
-	return Array.from(map.values()).sort((a, b) =>
-		a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
+
+	return Array.from(map.values())
+		.filter(f => {
+			const lower = f.name.toLowerCase();
+			if ((f.narg === 0 || f.narg === 1) && variadicNames.has(lower)) return false;
+			if (f.narg === 2 && /^._concat$/.test(lower)) return false;
+			return true;
+		})
+		.sort((a, b) =>
+			a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
 }
 
 // 関数の補完候補（選択すると name(,,) の形で引数の数だけカンマを入れ、カーソルを最初の引数の位置に置く）
