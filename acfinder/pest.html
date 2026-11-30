@@ -97,7 +97,8 @@ function pestCond(selectedNames) {
 	if (selectedNames === '') return '';
 	const selectedPestCsv = selectedNames.map(item => `'${item}'`).join(',');
 	return `
-		like_in(':'||concat_ws(':', byochu, mokuteki)||':', (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedPestCsv})))
+		--like_in(':'||concat_ws(':', byochu, mokuteki)||':', (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedPestCsv})))
+		':'||concat_ws(':', byochu, mokuteki)||':' match (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedPestCsv}))
 	`;
 }
 
