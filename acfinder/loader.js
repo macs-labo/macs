@@ -1473,10 +1473,15 @@ function extendSqlJs(SQL) {
 	};
 
 	// 2. C API 直叩き対応版 create_function(name, func, nArg)
-	// - nArg 未指定 または nArg >= 0: sql.js 標準登録（高速・安全）
+	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
 	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1, 引数上限なし）として登録
 	DBProto.create_function = function (name, func, nArg) {
 		if (nArg === undefined || nArg >= 0) {
+			return DBProto.create_function_compat.call(this, name, func, nArg);
+		}
+
+		// addFunction や HEAP32 が利用できないビルドの場合は互換モードへフォールバック
+		if (typeof SQL.addFunction !== 'function' || !SQL.HEAP32) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
@@ -1494,8 +1499,9 @@ function extendSqlJs(SQL) {
 			}
 			try {
 				const args = new Array(argc);
+				const baseIdx = argv >> 2; // 4バイトポインタ配列のインデックスに変換
 				for (let i = 0; i < argc; i++) {
-					const pVal = SQL.getValue(argv + i * 4, 'i32');
+					const pVal = SQL.HEAP32[baseIdx + i];
 					const type = api.value_type(pVal);
 					if (type === 5) { // SQLITE_NULL
 						args[i] = null;
