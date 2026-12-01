@@ -2084,7 +2084,7 @@ function sqlGetFunctions() {
 			});
 
 			rows.forEach(r => {
-				const name = r, type = r, narg = r;
+				const name = r[0], type = r[2], narg = r[4];
 				const lower = name.toLowerCase();
 				const effectiveNarg = variadicNames.has(lower) ? -1 : narg;
 				const key = lower + "\0" + effectiveNarg;
@@ -2097,14 +2097,14 @@ function sqlGetFunctions() {
 		} else {
 			// 真の可変長モード (narg < 0): 同名の 0, 1 引数(エラー用ダミー)は無視し、2 引数以上は採用
 			rows.forEach(r => {
-				const name = r, narg = r;
+				const name = r[0], narg = r[4];
 				if (narg < 0) {
 					variadicNames.add(name.toLowerCase());
 				}
 			});
 
 			rows.forEach(r => {
-				const name = r, type = r, narg = r;
+				const name = r[0], type = r[2], narg = r[4];
 				const lower = name.toLowerCase();
 				if (variadicNames.has(lower) && (narg === 0 || narg === 1)) {
 					return;
