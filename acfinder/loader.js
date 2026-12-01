@@ -750,13 +750,13 @@ function jsonToArray(jsonStr) {
 function nConcatJson(con, jsonStr) {
 	const args = jsonToArray(jsonStr);
 	if (args === false) return false;
-	nConcatCore(con, args);
+	return nConcatCore(con, args);
 }
 
 function dConcatJson(con, jsonStr) {
 	const args = jsonToArray(jsonStr);
 	if (args === false) return false;
-	dConcatCore(con, args);
+	return dConcatCore(con, args);
 }
 
 /*

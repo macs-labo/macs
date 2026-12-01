@@ -2014,24 +2014,32 @@ function analyzeSqlContext(text, idx) {
 	}
 	return { kind, schema: schemaQ, qualifier, word, prefix, quote, refs };
 }
-
 // スキーマ一覧（名前解決の優先順: temp → main → attach 済み）とテーブル・ビュー一覧を取得
 function sqlSnapshot() {
 	const names = ["temp", "main"];
 	try {
-		db.exec({ sql: "PRAGMA database_list", returnValue: 'resultRows', rowMode: 'object' }).forEach(r => {
-			if (!names.some(n => n.toLowerCase() === String(r.name).toLowerCase())) names.push(r.name);
-		});
+		const res = db.exec("PRAGMA database_list");
+		if (res.length > 0) {
+			const nameIdx = res[0].columns.indexOf("name");
+			res[0].values.forEach(r => {
+				const schemaName = r[nameIdx];
+				if (!names.some(n => n.toLowerCase() === String(schemaName).toLowerCase())) {
+					names.push(schemaName);
+				}
+			});
+		}
 	} catch (e) { console.warn("database_list failed:", e); }
+
 	const objs = [];
 	names.forEach(schema => {
 		const master = schema.toLowerCase() === "temp" ? "sqlite_temp_master" : '"' + schema.replace(/"/g, '""') + '".sqlite_master';
 		try {
-			db.exec({
-				sql: "SELECT name, type FROM " + master + " WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name",
-				returnValue: 'resultRows',
-				rowMode: 'object'
-			}).forEach(r => objs.push({ schema, name: r.name, type: r.type }));
+			const res = db.exec(
+				"SELECT name, type FROM " + master + " WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
+			);
+			if (res.length > 0) {
+				res[0].values.forEach(r => objs.push({ schema, name: r[0], type: r[1] }));
+			}
 		} catch (e) { console.warn("schema " + schema + " not readable:", e); }
 	});
 	return { schemas: names, objs };
@@ -2040,12 +2048,16 @@ function sqlSnapshot() {
 // 指定テーブルのカラム名を取得（pragma_table_info にスキーマも渡す）
 function sqlGetColumns(schema, table) {
 	try {
-		return db.exec({
-			sql: "SELECT name, type, pk FROM pragma_table_info(?, ?)",
-			bind: [table, schema],
-			returnValue: 'resultRows',
-			rowMode: 'object'
-		});
+		const res = db.exec(
+			"SELECT name, type, pk FROM pragma_table_info(?, ?)",
+			[table, schema]
+		);
+		if (res.length === 0) return [];
+		return res[0].values.map(r => ({
+			name: r[0],
+			type: r[1],
+			pk: r[2]
+		}));
 	} catch (e) {
 		console.warn("pragma_table_info failed for " + schema + "." + table + ":", e);
 		return [];
@@ -2058,8 +2070,12 @@ function sqlGetFunctions() {
 	const variadicNames = new Set();
 
 	try {
-		db.exec("PRAGMA function_list")[0].values.forEach(r => {
-			const name = r[0], type = r[2], narg = r[4];
+		const res = db.exec("PRAGMA function_list");
+		if (res.length === 0) return [];
+		const rows = res[0].values;
+
+		rows.forEach(r => {
+			const name = r[0], narg = r[4];
 			const lower = name.toLowerCase();
 
 			// グローバル定数 UDF_MAX_ARGS と一致する登録があれば可変長扱いとする
@@ -2068,11 +2084,12 @@ function sqlGetFunctions() {
 			}
 		});
 
-		db.exec("PRAGMA function_list")[0].values.forEach(r => {
+		rows.forEach(r => {
 			const name = r[0], type = r[2], narg = r[4];
 			const lower = name.toLowerCase();
 
 			// 可変長判定された関数は、narg = -1 に集約して1つだけ登録する
+			// ※ 2引数版(JSON用)を別候補として残したい場合は `variadicNames.has(lower) && narg > 2` に変更
 			const effectiveNarg = variadicNames.has(lower) ? -1 : narg;
 			const key = lower + "\0" + effectiveNarg;
 
