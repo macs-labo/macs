@@ -19,8 +19,8 @@
 <link rel="stylesheet" type="text/css" href="./loader.css" />
 <link rel="stylesheet" type="text/css" href="./filer.css" />
 <!-- 本プロジェクト共通外部ライブラリ -->
-<!-- sqlite-wasm ライブラリ -->
-<script src="https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm@3.51.1-build2/sqlite-wasm/jswasm/sqlite3.js"></script>
+<!-- SQL.js ライブラリ -->
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.17.0/dist/sql-wasm.js"></script>
 <!-- JSZip.js ライブラリ -->
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <!-- ExcelJS ライブラリ -->
@@ -2055,29 +2055,36 @@ function sqlGetColumns(schema, table) {
 // pragma function_list から関数の一覧を取得（同名でも引数の数が違うものは別候補。narg が負の値は可変長）
 function sqlGetFunctions() {
 	const map = new Map();
-	const variadicNames = new Set(); // narg = -1 を持つ関数名（小文字）を記録
+	const variadicNames = new Set();
 
 	try {
-		db.exec({ sql: "PRAGMA function_list", returnValue: 'resultRows', rowMode: 'object' }).forEach(r => {
-			const { name, type, narg } = r;
-			const lowerName = name.toLowerCase();
-			if (narg === -1) variadicNames.add(lowerName);
+		db.exec("PRAGMA function_list")[0].values.forEach(r => {
+			const name = r[0], type = r[2], narg = r[4];
+			const lower = name.toLowerCase();
 
-			const key = lowerName + "\0" + narg;
-			if (!map.has(key)) map.set(key, { name, narg, types: new Set() }); // 文字コード違いの重複を除く
+			// グローバル定数 UDF_MAX_ARGS と一致する登録があれば可変長扱いとする
+			if (narg === UDF_MAX_ARGS || narg < 0) {
+				variadicNames.add(lower);
+			}
+		});
+
+		db.exec("PRAGMA function_list")[0].values.forEach(r => {
+			const name = r[0], type = r[2], narg = r[4];
+			const lower = name.toLowerCase();
+
+			// 可変長判定された関数は、narg = -1 に集約して1つだけ登録する
+			const effectiveNarg = variadicNames.has(lower) ? -1 : narg;
+			const key = lower + "\0" + effectiveNarg;
+
+			if (!map.has(key)) {
+				map.set(key, { name, narg: effectiveNarg, types: new Set() });
+			}
 			map.get(key).types.add(type);
 		});
 	} catch (e) { console.warn("function_list failed:", e); }
 
-	return Array.from(map.values())
-		.filter(f => {
-			const lower = f.name.toLowerCase();
-			if ((f.narg === 0 || f.narg === 1) && variadicNames.has(lower)) return false;
-			if (f.narg === 2 && /^._concat$/.test(lower)) return false;
-			return true;
-		})
-		.sort((a, b) =>
-			a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
+	return Array.from(map.values()).sort((a, b) =>
+		a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
 }
 
 // 関数の補完候補（選択すると name(,,) の形で引数の数だけカンマを入れ、カーソルを最初の引数の位置に置く）

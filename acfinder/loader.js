@@ -716,6 +716,49 @@ function likeInJson(value, jsonOrPattern) {
 	return likeInCore(value, patterns);
 }
 
+function nConcatCore(con, args) {
+	if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
+	const recon = preg_quote(con);
+	let res = '';
+	for (const arg of args) {
+		if (arg === null || arg === '') continue;
+		for (const s of arg.split(con)) {
+			const re = new RegExp(`(^|${recon})${preg_quote(s)}(${recon}|$)`);
+			if (!res.match(re)) res += res ? con + s : s;
+		}
+	}
+	return res;
+}
+
+function dConcatCore(con, args) {
+	if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
+	let res = '';
+	for (const arg of args) {
+		if (arg === null || arg === '') continue;
+		res += res ? con + arg : arg;
+	}
+	return res;
+}
+
+function jsonToArray(jsonStr) {
+	if (jsonStr === null || typeof jsonStr !== 'string') return false;
+	const args = JSON.parse(jsonStr);
+	if (Array.isArray(args)) return args;
+	return [jsonStr];
+}
+
+function nConcatJson(con, jsonStr) {
+	const args = jsonToArray(jsonStr);
+	if (args === false) return false;
+	nConcatCore(con, args);
+}
+
+function dConcatJson(con, jsonStr) {
+	const args = jsonToArray(jsonStr);
+	if (args === false) return false;
+	dConcatCore(con, args);
+}
+
 /*
 function vagueMatches(pattern, values) {
 	// pattern のバリデーション
@@ -776,83 +819,41 @@ function vagueMatches(pattern, values) {
 function registerCustomFunctions() {
 	if (!db) return;
 
-	// ACFinder 互換 ifnullstr
-	db.create_function('IFNULLSTR', function(x, y) {
-		return x === null || x === '' ? y : x;
-	}, 2);
-
-	// ACFinder 互換 extnum
+	// 固定長 UDF（第3引数に引数個数を明示しても、省略して func.length に任せてもOK）
+	db.create_function('IFNULLSTR', (x, y) => (x === null || x === '' ? y : x), 2);
 	db.create_function('EXTNUM', (pattern, target) => extnum(pattern, target), 2);
 	db.create_function('EXTNUM', (pattern, target, def) => extnum(pattern, target, def), 3);
-
-	// ACFinder 互換 explode
 	db.create_function('EXPLODE', (dlm, src, num) => src.split(preg_quote(dlm))[num], 3);
-
-	// ACFinder 互換 strconv (標準であいまい検索 OFF)
 	db.create_function('STRCONV', (str) => strconv(str), 1);
 	db.create_function('STRCONV', (str, opt) => strconv(str, opt), 2);
-
-	// ACFinder 互換 regexp
 	db.create_function('REGEXP', (pattern, target) => _regexp(pattern, target), 2);
 	db.create_function('REGEXP', (pattern, target, opt) => _regexp(pattern, target, opt), 3);
-
-	// 正規表現の置換
 	db.create_function('RE_REPLACE', (pattern, target, replacement) => target.replace(new RegExp(pattern, 'g'), replacement), 3);
 
-	// 共通の引数不足エラー関数
-	const wrongArgNum = (name) => () => { throw `Wrong number of arguments to function ${name}()`; };
-
-	// IF（0〜1引数: エラー / 2引数以上: 可変長ネスト）
-	db.create_function('IF', wrongArgNum('if'), 0);
-	db.create_function('IF', wrongArgNum('if'), 1);
+	// 可変長 UDF（SQLite 内部仕様と同じく minArgs = -nArg - 1 で指定！）
+	// IF: 最小2引数以上 -> nArg = -3
 	db.create_function('IF', (...args) => {
 		for (let i = 0; i + 1 < args.length; i += 2) {
 			const cond = args[i];
 			if (cond !== null && cond !== 0 && Number(cond) !== 0) return args[i + 1];
 		}
 		return args.length % 2 === 1 ? args[args.length - 1] : null;
-	}, -1);
+	}, -3);
 
-	// LIKE_IN（0〜1引数: エラー / 2引数: JSON配列 / 3引数以上: 可変長スカラー）
-	db.create_function('LIKE_IN', wrongArgNum('like_in'), 0);
-	db.create_function('LIKE_IN', wrongArgNum('like_in'), 1);
+	// LIKE_IN: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
 	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
-	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -1);
+	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -4);
 
-	// MATCH 演算子用（左辺 MATCH 右辺 -> SQLite内部では MATCH(右辺, 左辺) で呼ばれるため引数を反転）
+	// MATCH: 2引数(左辺 MATCH 右辺)
 	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
 
-	// N_CONCAT（0〜1引数: エラー / 2引数: 集約関数誘導エラー / 3引数以上: 可変長）
-	db.create_function('N_CONCAT', wrongArgNum('n_concat'), 0);
-	db.create_function('N_CONCAT', wrongArgNum('n_concat'), 1);
-	db.create_function('N_CONCAT', () => { throw 'Wrong number of arguments to function n_concat(), use aggregate function gn_concat()'; }, 2);
-	db.create_function('N_CONCAT', (con, ...args) => {
-		if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
-		const recon = preg_quote(con);
-		let res = '';
-		for (const arg of args) {
-			if (arg === null || arg === '') continue;
-			for (const s of arg.split(con)) {
-				const re = new RegExp(`(^|${recon})${preg_quote(s)}(${recon}|$)`);
-				if (!res.match(re)) res += res ? con + s : s;
-			}
-		}
-		return res;
-	}, -1);
+	// N_CONCAT: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
+	db.create_function('N_CONCAT', (con, jsonStr) => nConcatJson(con, jsonStr), 2);
+	db.create_function('N_CONCAT', (con, ...args) => nConcatCore(con, args), -4);
 
-	// D_CONCAT（0〜1引数: エラー / 2引数: 集約関数誘導エラー / 3引数以上: 可変長）
-	db.create_function('D_CONCAT', wrongArgNum('d_concat'), 0);
-	db.create_function('D_CONCAT', wrongArgNum('d_concat'), 1);
-	db.create_function('D_CONCAT', () => { throw 'Wrong number of arguments to function d_concat(), use aggregate function gd_concat()'; }, 2);
-	db.create_function('D_CONCAT', (con, ...args) => {
-		if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
-		let res = '';
-		for (const arg of args) {
-			if (arg === null || arg === '') continue;
-			res += res ? con + arg : arg;
-		}
-		return res;
-	}, -1);
+	// D_CONCAT: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
+	db.create_function('D_CONCAT', (con, jsonStr) => dConcatJson(con, jsonStr), 2);
+	db.create_function('D_CONCAT', (con, ...args) => dConcatCore(con, args), -4);
 
 	// ACFinder 互換 aggregate concat 名称は gn_concat に変更
 	db.create_aggregate('GN_CONCAT', {
@@ -874,7 +875,7 @@ function registerCustomFunctions() {
 			return res;
 		},
 		finalize: res => res
-	}, 2);
+	});
 
 	// ACFinder 互換 aggregate concat2 名称は gd_concat に変更
 	db.create_aggregate('GD_CONCAT', {
@@ -888,7 +889,7 @@ function registerCustomFunctions() {
 			return res;
 		},
 		finalize: res => res
-	}, 2);
+	});
 
 	console.log("User defined functions registered.");
 }
@@ -944,14 +945,6 @@ function initDB() {
 			dbUpdateElement.addEventListener('click', showReleaseDialog);
 		}
 	}
-}
-
-//attach sub database
-//async function attachDB(sdb, name) {
-function attachDB(sdb, name) {
-	let fsdb = sdb.exec('pragma database_list;')[0].values[0][2];
-	db.run(`attach database ${fsdb.split('/').pop()} as ${name};`);
-	console.log(`Attatch ${name}`);
 }
 
 //unzip
@@ -1083,6 +1076,7 @@ function basename(filename) {
 	return parts.length > 1 ? parts.slice(0, -1).join('.') : parts[0];
 }
 
+/*
 // SqlJs 互換メソッドラッパー
 function applySqlJsCompat(sqlite3) {
 	const DBProto = sqlite3.oo1.DB.prototype;
@@ -1379,6 +1373,74 @@ async function getSqliteInstance() {
 		locateFile: (file) => `${sqlitePath}${file}`
 	});
 	applySqlJsCompat(SQL);
+	return SQL;
+}
+*/
+
+const UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（sql.htmlの補完判定と共通参照）
+
+function extendSqlJs(SQL) {
+	const DBProto = SQL.Database.prototype;
+	if (DBProto._extended) return;
+	DBProto._extended = true;
+
+	// 1. サブ DB を ArrayBuffer / Uint8Array から直接 ATTACH するメソッド
+	DBProto.attachArrayBuffer = function (data, dbname = 'sub') {
+		if (!data) return this;
+		const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+		const safeName = dbname.replace(/[^a-zA-Z0-9_-]/g, '_');
+		const vfsPath = `/attach_${safeName}_${Date.now()}.db`;
+		const escapedSchema = dbname.replace(/"/g, '""');
+
+		SQL.FS.writeFile(vfsPath, bytes);
+		this.run(`ATTACH DATABASE '${vfsPath}' AS "${escapedSchema}";`);
+		return this;
+	};
+
+	// 2. sql.js 標準 create_function の拡張ラップ: create_function(name, func, nArg)
+	// - nArg 未指定: 元の create_function(name, func) として動作（func.length に従う）
+	// - nArg >= 0: 指定された固定引数数 nArg で登録
+	// - nArg < 0:  SQLite 内部仕様準拠（minArgs = -nArg - 1）〜 UDF_MAX_ARGS まで一括登録
+	const origCreateFunction = DBProto.create_function;
+	DBProto.create_function = function (name, func, nArg) {
+		if (nArg === undefined) {
+			return origCreateFunction.call(this, name, func);
+		}
+
+		if (nArg < 0) {
+			const minArgs = -nArg - 1;
+			for (let n = minArgs; n <= UDF_MAX_ARGS; n++) {
+				const argNames = Array.from({ length: n }, (_, i) => `a${i + 1}`);
+				const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);')
+					.bind({ func });
+				origCreateFunction.call(this, name, wrapper);
+			}
+			return this;
+		}
+
+		// nArg >= 0 が明示された場合は、仮引数の数を nArg に揃えて登録
+		const argNames = Array.from({ length: nArg }, (_, i) => `a${i + 1}`);
+		const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);')
+			.bind({ func });
+		return origCreateFunction.call(this, name, wrapper);
+	};
+}
+
+// sql.js 初期化共通ヘルパー（<script>タグの src から wasm のパスを自動解決）
+async function getSqliteInstance() {
+	const sqlJsScript = Array.from(document.scripts).find(
+		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
+	);
+	if (!sqlJsScript) {
+		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
+	}
+	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
+	if (debug) console.log('[sql.js Path]', sqlJsPath);
+
+	const SQL = await initSqlJs({
+		locateFile: (file) => `${sqlJsPath}${file}`
+	});
+	extendSqlJs(SQL);
 	return SQL;
 }
 
