@@ -1093,40 +1093,109 @@ function applySqlJsCompat(sqlite3) {
 
 	const origExec = DBProto.exec;
 
-	// 1. sql.js 互換 exec(sql, params)
+	// 1. sql.js 互換 高速版 exec(sql, params)（複文対応・C API直叩き＋Proxy保護）
+	const origPrepare = DBProto.prepare;
 	DBProto.exec = function (sql, params) {
 		if (typeof sql === 'object' && sql !== null) {
 			return origExec.call(this, sql);
 		}
 
 		const results = [];
-		let currentResult = null;
-		let currentValues = null;
+		const capi = sqlite3.capi;
+		const wasm = sqlite3.wasm;
 
-		const opts = {
-			sql: sql,
-			rowMode: 'array',
-			callback: function (row, stmt) {
-				if (!currentResult || currentResult._stmt !== stmt) {
-					currentValues = [];
-					currentResult = { columns: stmt.getColumnNames(), values: currentValues, _stmt: stmt };
-					results.push(currentResult);
+		// C API 定数をローカルにキャッシュ（410万セルのループ内参照コストを削減）
+		const SQLITE_OK = capi.SQLITE_OK;
+		const SQLITE_ROW = capi.SQLITE_ROW;
+		const SQLITE_INTEGER = capi.SQLITE_INTEGER;
+		const SQLITE_FLOAT = capi.SQLITE_FLOAT;
+		const SQLITE_TEXT = capi.SQLITE_TEXT;
+		const SQLITE_NULL = capi.SQLITE_NULL;
+
+		// SQL文字列をUTF-8バイト列にして順にコンパイル・実行（セミコロン区切りの複文対応）
+		const sqlBytes = new TextEncoder().encode(sql);
+		const pSql = wasm.allocFromTypedArray(sqlBytes);
+		const ppStmt = wasm.alloc(4);
+		const pzTail = wasm.alloc(4);
+
+		try {
+			let offset = 0;
+			while (offset < sqlBytes.byteLength) {
+				wasm.pokePtr(ppStmt, 0);
+				wasm.pokePtr(pzTail, 0);
+
+				const rc = capi.sqlite3_prepare_v2(
+					this.pointer,
+					pSql + offset,
+					sqlBytes.byteLength - offset,
+					ppStmt,
+					pzTail
+				);
+				if (rc !== SQLITE_OK) {
+					throw new Error(capi.sqlite3_errmsg(this.pointer));
 				}
-				//currentResult.values.push(row);
-				currentValues.push(row);
-			}
-		};
 
-		if (params !== undefined) {
-			opts.bind = params;
+				const pStmt = wasm.peekPtr(ppStmt);
+				const nextPtr = wasm.peekPtr(pzTail);
+				offset = nextPtr - pSql;
+
+				// 空白やコメントのみの空ステートメントはスキップ
+				if (!pStmt) continue;
+
+				const stmt = new sqlite3.oo1.Stmt(this, pStmt);
+				try {
+					if (params !== undefined) {
+						stmt.bind(params);
+					}
+
+					const colCount = capi.sqlite3_column_count(pStmt);
+					if (colCount === 0) {
+						// INSERT / UPDATE / CREATE / PRAGMA(更新系) など結果列がない文
+						capi.sqlite3_step(pStmt);
+						continue;
+					}
+
+					const columns = new Array(colCount);
+					for (let i = 0; i < colCount; i++) {
+						columns[i] = capi.sqlite3_column_name(pStmt, i);
+					}
+
+					const values = [];
+					while (capi.sqlite3_step(pStmt) === SQLITE_ROW) {
+						const row = new Array(colCount);
+						for (let i = 0; i < colCount; i++) {
+							switch (capi.sqlite3_column_type(pStmt, i)) {
+								case SQLITE_INTEGER:
+								case SQLITE_FLOAT:
+									row[i] = capi.sqlite3_column_double(pStmt, i);
+									break;
+								case SQLITE_TEXT:
+									row[i] = capi.sqlite3_column_text(pStmt, i);
+									break;
+								case SQLITE_NULL:
+									row[i] = null;
+									break;
+								default:
+									row[i] = stmt.get(i);
+							}
+						}
+						values.push(row);
+					}
+
+					if (values.length > 0) {
+						results.push({ columns, values });
+					}
+				} finally {
+					stmt.finalize();
+				}
+			}
+		} finally {
+			wasm.dealloc(pSql);
+			wasm.dealloc(ppStmt);
+			wasm.dealloc(pzTail);
 		}
 
-		origExec.call(this, opts);
-
-		for (const res of results) delete res._stmt;
-
-		// ★ 存在しないインデックス（result[1] など）にアクセスされても
-		// result[1].values[0][0] が undefined エラーにならないよう Proxy で保護する
+		// 0件ヒット時の結果配列インデックスアクセス保護（result[1].values[0][0] 等）
 		return new Proxy(results, {
 			get(target, prop, receiver) {
 				if (typeof prop === 'string' && /^\d+$/.test(prop)) {
