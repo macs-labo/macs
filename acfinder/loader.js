@@ -1441,7 +1441,7 @@ async function getSqliteInstance() {
 }
 */
 
-const UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（sql.htmlの補完判定と共通参照）
+var UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（真の可変長登録に成功した場合は 0 にリセット）
 
 function extendSqlJs(SQL) {
 	const DBProto = SQL.Database.prototype;
@@ -1598,6 +1598,7 @@ function extendSqlJs(SQL) {
 			SQL.removeFunction(xFuncPtr);
 			throw new Error(`sqlite3_create_function_v2(${name}) failed: ${rc}`);
 		}
+		UDF_MAX_ARGS = 0; // 真の可変長登録に成功したことを示す
 		return this;
 	};
 
