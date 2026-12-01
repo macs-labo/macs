@@ -1480,8 +1480,8 @@ function extendSqlJs(SQL) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
-		// addFunction や HEAP32 が利用できないビルドの場合は互換モードへフォールバック
-		if (typeof SQL.addFunction !== 'function' || !SQL.HEAP32) {
+		// addFunction や HEAPU8 が利用できないビルドの場合のみ互換モードへフォールバック
+		if (typeof SQL.addFunction !== 'function' || !SQL.HEAPU8) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
@@ -1499,9 +1499,12 @@ function extendSqlJs(SQL) {
 			}
 			try {
 				const args = new Array(argc);
-				const baseIdx = argv >> 2; // 4バイトポインタ配列のインデックスに変換
+				// SQL.HEAP32 が未公開でも、HEAPU8.buffer（WASMメモリ）から32ビット整数ビューを貼れば確実に読める
+				// ※メモリ拡張で buffer が再確保される可能性があるため、呼び出しのたびにビューを取得する
+				const heap32 = SQL.HEAP32 || new Int32Array(SQL.HEAPU8.buffer);
+				const baseIdx = argv >> 2;
 				for (let i = 0; i < argc; i++) {
-					const pVal = SQL.HEAP32[baseIdx + i];
+					const pVal = heap32[baseIdx + i];
 					const type = api.value_type(pVal);
 					if (type === 5) { // SQLITE_NULL
 						args[i] = null;
