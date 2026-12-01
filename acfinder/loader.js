@@ -1093,8 +1093,7 @@ function applySqlJsCompat(sqlite3) {
 
 	const origExec = DBProto.exec;
 
-	// 1. sql.js 互換 高速版 exec(sql, params)（複文対応・C API直叩き＋Proxy保護）
-	const origPrepare = DBProto.prepare;
+	// 1. sql.js 互換 高速版 exec(sql, params)（複文対応・純粋 C API 直叩き＋Proxy保護）
 	DBProto.exec = function (sql, params) {
 		if (typeof sql === 'object' && sql !== null) {
 			return origExec.call(this, sql);
@@ -1104,13 +1103,35 @@ function applySqlJsCompat(sqlite3) {
 		const capi = sqlite3.capi;
 		const wasm = sqlite3.wasm;
 
-		// C API 定数をローカルにキャッシュ（410万セルのループ内参照コストを削減）
+		// C API 定数をローカルにキャッシュ
 		const SQLITE_OK = capi.SQLITE_OK;
 		const SQLITE_ROW = capi.SQLITE_ROW;
 		const SQLITE_INTEGER = capi.SQLITE_INTEGER;
 		const SQLITE_FLOAT = capi.SQLITE_FLOAT;
 		const SQLITE_TEXT = capi.SQLITE_TEXT;
 		const SQLITE_NULL = capi.SQLITE_NULL;
+		const SQLITE_TRANSIENT = capi.SQLITE_TRANSIENT;
+
+		// C API レベルのパラメータバインドヘルパー
+		function bindValue(pStmt, idx, val) {
+			if (val === null || val === undefined) {
+				capi.sqlite3_bind_null(pStmt, idx);
+			} else if (typeof val === 'number') {
+				if (Number.isInteger(val)) {
+					capi.sqlite3_bind_int64(pStmt, idx, val);
+				} else {
+					capi.sqlite3_bind_double(pStmt, idx, val);
+				}
+			} else if (typeof val === 'boolean') {
+				capi.sqlite3_bind_int(pStmt, idx, val ? 1 : 0);
+			} else if (val instanceof Uint8Array) {
+				const pBlob = wasm.allocFromTypedArray(val);
+				capi.sqlite3_bind_blob(pStmt, idx, pBlob, val.byteLength, SQLITE_TRANSIENT);
+				wasm.dealloc(pBlob);
+			} else {
+				capi.sqlite3_bind_text(pStmt, idx, String(val), -1, SQLITE_TRANSIENT);
+			}
+		}
 
 		// SQL文字列をUTF-8バイト列にして順にコンパイル・実行（セミコロン区切りの複文対応）
 		const sqlBytes = new TextEncoder().encode(sql);
@@ -1142,15 +1163,23 @@ function applySqlJsCompat(sqlite3) {
 				// 空白やコメントのみの空ステートメントはスキップ
 				if (!pStmt) continue;
 
-				const stmt = new sqlite3.oo1.Stmt(this, pStmt);
 				try {
-					if (params !== undefined) {
-						stmt.bind(params);
+					// パラメータバインド処理（配列 `[...]` と名前付きオブジェクト `{ ':a': 1 }` の両方に対応）
+					if (params !== undefined && params !== null) {
+						if (Array.isArray(params)) {
+							for (let i = 0; i < params.length; i++) {
+								bindValue(pStmt, i + 1, params[i]);
+							}
+						} else if (typeof params === 'object') {
+							for (const [key, val] of Object.entries(params)) {
+								const idx = capi.sqlite3_bind_parameter_index(pStmt, key);
+								if (idx > 0) bindValue(pStmt, idx, val);
+							}
+						}
 					}
 
 					const colCount = capi.sqlite3_column_count(pStmt);
 					if (colCount === 0) {
-						// INSERT / UPDATE / CREATE / PRAGMA(更新系) など結果列がない文
 						capi.sqlite3_step(pStmt);
 						continue;
 					}
@@ -1176,7 +1205,10 @@ function applySqlJsCompat(sqlite3) {
 									row[i] = null;
 									break;
 								default:
-									row[i] = stmt.get(i);
+									// BLOB 等
+									const nBytes = capi.sqlite3_column_bytes(pStmt, i);
+									const pBlob = capi.sqlite3_column_blob(pStmt, i);
+									row[i] = nBytes > 0 ? wasm.heap8u().slice(pBlob, pBlob + nBytes) : new Uint8Array(0);
 							}
 						}
 						values.push(row);
@@ -1186,7 +1218,7 @@ function applySqlJsCompat(sqlite3) {
 						results.push({ columns, values });
 					}
 				} finally {
-					stmt.finalize();
+					capi.sqlite3_finalize(pStmt);
 				}
 			}
 		} finally {
