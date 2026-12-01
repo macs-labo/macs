@@ -905,19 +905,19 @@ function registerCustomFunctions() {
 	}, -3);
 
 	// LIKE_IN: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
-	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
 	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -4);
+	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
 
 	// MATCH: 2引数(左辺 MATCH 右辺)
 	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
 
 	// N_CONCAT: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
-	db.create_function('N_CONCAT', (con, jsonStr) => nConcatJson(con, jsonStr), 2);
 	db.create_function('N_CONCAT', (con, ...args) => nConcatCore(con, args), -4);
+	db.create_function('N_CONCAT', (con, jsonStr) => nConcatJson(con, jsonStr), 2);
 
 	// D_CONCAT: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
-	db.create_function('D_CONCAT', (con, jsonStr) => dConcatJson(con, jsonStr), 2);
 	db.create_function('D_CONCAT', (con, ...args) => dConcatCore(con, args), -4);
+	db.create_function('D_CONCAT', (con, jsonStr) => dConcatJson(con, jsonStr), 2);
 
 	// ACFinder 互換 aggregate concat 名称は gn_concat に変更
 	db.create_aggregate('GN_CONCAT', {
@@ -1441,7 +1441,7 @@ async function getSqliteInstance() {
 }
 */
 
-const UDF_MAX_ARGS = 5; // 可変長UDFの最大引数数（sql.htmlの補完判定と共通参照）
+const UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（sql.htmlの補完判定と共通参照）
 
 function extendSqlJs(SQL) {
 	const DBProto = SQL.Database.prototype;
@@ -1507,20 +1507,15 @@ function extendSqlJs(SQL) {
 		return origCreateFunction.call(this, name, wrapper);
 	};
 
-	// WASM の生メモリ (WebAssembly.Memory) を取得するヘルパー
-	function getWasmMemory() {
-		return capturedWasmMemory;
-	}
-
 	// 2. C API 直叩き対応版 create_function(name, func, nArg)
+	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
+	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1）として登録し、0 .. minArgs-1 にはエラー関数を登録
 	DBProto.create_function = function (name, func, nArg) {
 		if (nArg === undefined || nArg >= 0) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
-		const mem = getWasmMemory();
-		console.log('mem:', mem);
-		if (typeof SQL.addFunction !== 'function' || !mem) {
+		if (typeof SQL.addFunction !== 'function' || !capturedWasmMemory) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
@@ -1530,6 +1525,17 @@ function extendSqlJs(SQL) {
 		const SQLITE_DETERMINISTIC = 0x800;
 		const SQLITE_TRANSIENT = -1;
 
+		// 0 .. minArgs - 1 個の引数で呼ばれた際にエラーを投げるダミー関数を自動登録
+		// （※別途 2引数版などを明示登録した場合はそちらが上書きされる）
+		for (let i = 0; i < minArgs; i++) {
+			const argNames = Array.from({ length: i }, (_, idx) => `a${idx + 1}`);
+			const errFunc = new Function(
+				...argNames,
+				`throw new Error('wrong number of arguments to function ${name.replace(/'/g, "\\'")}()');`
+			);
+			origCreateFunction.call(this, name, errFunc);
+		}
+
 		// xFunc(sqlite3_context *pCtx, int argc, sqlite3_value **argv)
 		const xFuncPtr = SQL.addFunction((pCtx, argc, argv) => {
 			if (argc < minArgs) {
@@ -1538,8 +1544,7 @@ function extendSqlJs(SQL) {
 			}
 			try {
 				const args = new Array(argc);
-				// WebAssembly.Memory の buffer から都度ビューを作成（メモリ拡張にも対応）
-				const buf = mem.buffer;
+				const buf = capturedWasmMemory.buffer;
 				const heap32 = new Int32Array(buf);
 				const baseIdx = argv >> 2;
 
@@ -1570,7 +1575,7 @@ function extendSqlJs(SQL) {
 					api.result_int(pCtx, res ? 1 : 0);
 				} else if (res instanceof Uint8Array) {
 					const ptr = SQL._malloc(res.byteLength);
-					new Uint8Array(mem.buffer, ptr, res.byteLength).set(res);
+					new Uint8Array(capturedWasmMemory.buffer, ptr, res.byteLength).set(res);
 					api.result_blob(pCtx, ptr, res.byteLength, SQLITE_TRANSIENT);
 					SQL._free(ptr);
 				} else {
