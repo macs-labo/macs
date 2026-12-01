@@ -602,38 +602,67 @@ function toHiragana(str) {
 	return convertedString;
 }
 
+const strconvCache = new Map();
+const STRCONV_CACHE_LIMIT = 2000; // メモリ肥大化防止の上限（農薬名・作物名のユニーク数を想定）
+let lastStrconvKey = '';
+let lastStrconvVal = '';
+const fromVague = [
+	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ','ゃ','ゅ','ょ','ゎ',
+	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ',' ',',','-','ー'
+];
+const toVague = [
+	'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','や','ゆ','よ','わ',
+	'あ','い','う','え','お','か','け','','','','','',''
+];
+const fromRegex = [
+	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ',' ',',','-','ー','－',
+	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ','ゃ','ゅ','ょ','ゎ',
+	'ば','び','べ','ぼ','は','ひ','へ','ほ'
+];
+const toRegex = [
+	'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','','','','','',
+	'あ','い','う','え','お','か','け','','や','ゆ','よ','わ',
+	'(ば|ぶあ)','(び|ぶい)','(べ|ぶえ)','(ぼ|ぶお)','(は|ふあ)','(ひ|ふい)','(へ|ふえ)','(ほ|ふお)'
+];
+
 function strconv(str, opt = 'v') {
 	if (str === null || str === '') return '';
-	let mod = '';
-	const fromVague = [
-		'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ','ゃ','ゅ','ょ','ゎ',
-		'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ',' ',',','-','ー'
-	];
-	const toVague = [
-		'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','や','ゆ','よ','わ',
-		'あ','い','う','え','お','か','け','','','','','',''
-	];
-	const fromRegex = [
-		'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ',' ',',','-','ー','－',
-		'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ','ゃ','ゅ','ょ','ゎ',
-		'ば','び','べ','ぼ','は','ひ','へ','ほ'
-	];
-	const toRegex = [
-		'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','','','','','',
-		'あ','い','う','え','お','か','け','','や','ゆ','よ','わ',
-		'(ば|ぶあ)','(び|ぶい)','(べ|ぶえ)','(ぼ|ぶお)','(は|ふあ)','(ひ|ふい)','(へ|ふえ)','(ほ|ふお)'
-	];
-	opt = opt.toLowerCase();
-	if (opt.match(/[vr]/g)) str = str.toHan();
-	if (opt.match(/[cvr]/g)) str = str.toUpperCase();
-	if (opt.match(/[kvr]/g)) str = toHiragana(str);
-	if ((opt.indexOf('v') >= 0) && (opt.indexOf('r') < 0)) str = replaceArray(fromVague, toVague, str);
-	if (opt.indexOf('r') >= 0) {
-		str = replaceArray(fromRegex, toRegex, str); // 'ふ', 'つ' 以外は、replaceArray で単純文字列変換
-		str = str.replace(/つ(?!$)/g, 'つ?'); // 末尾でない 'つ' を 'つ?' に変換
-		str = str.replace(/([ふぶ])(?![あいえお])/g, '$1ゆ?'); // 最後に、'[あいえお]' が後続しない 'ふ|ぶ' を 'ふゆ?|ぶゆ?' に変換
+
+	const optLower = opt.toLowerCase();
+	const cacheKey = `${optLower}\0${str}`;
+
+	// 連続して同じ文字列・オプションが来た場合は Map 検索すらスキップして即座に返す
+	if (cacheKey === lastStrconvKey) {
+		return lastStrconvVal;
 	}
-	return str;
+
+	const cached = strconvCache.get(cacheKey);
+	if (cached !== undefined) {
+		lastStrconvKey = cacheKey;
+		lastStrconvVal = cached;
+		return cached;
+	}
+
+	let res = str;
+
+	if (optLower.match(/[vr]/g)) res = res.toHan();
+	if (optLower.match(/[cvr]/g)) res = res.toUpperCase();
+	if (optLower.match(/[kvr]/g)) res = toHiragana(res);
+	if ((optLower.indexOf('v') >= 0) && (optLower.indexOf('r') < 0)) res = replaceArray(fromVague, toVague, res);
+	if (optLower.indexOf('r') >= 0) {
+		res = replaceArray(fromRegex, toRegex, res); // 'ふ', 'つ' 以外は、replaceArray で単純文字列変換
+		res = res.replace(/つ(?!$)/g, 'つ?'); // 末尾でない 'つ' を 'つ?' に変換
+		res = res.replace(/([ふぶ])(?![あいえお])/g, '$1ゆ?'); // 最後に、'[あいえお]' が後続しない 'ふ|ぶ' を 'ふゆ?|ぶゆ?' に変換
+	}
+
+	if (strconvCache.size >= STRCONV_CACHE_LIMIT) {
+		strconvCache.delete(strconvCache.keys().next().value);
+	}
+	strconvCache.set(cacheKey, res);
+
+	lastStrconvKey = cacheKey;
+	lastStrconvVal = res;
+	return res;
 }
 
 const regexpCache = new Map();
@@ -1390,46 +1419,144 @@ function extendSqlJs(SQL) {
 		const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
 		const escapedSchema = dbname.replace(/"/g, '""');
 
-		// sql.js は SQL.FS を公開していないため、一時 Database インスタンス経由で MEMFS パスを取得する
 		const tmpDb = new SQL.Database(bytes);
 		try {
 			const dbList = tmpDb.exec('PRAGMA database_list;');
 			const vfsPath = dbList[0].values[0][2];
 			this.run(`ATTACH DATABASE '${vfsPath.replace(/'/g, "''")}' AS "${escapedSchema}";`);
 		} finally {
-			// アタッチ完了後は一時 JS インスタンスを閉じてメモリを解放する（MEMFS 上のファイルは ATTACH 側で維持される）
 			tmpDb.close();
 		}
 
 		return this;
 	};
 
-	// 2. sql.js 標準 create_function の拡張ラップ: create_function(name, func, nArg)
-	// - nArg 未指定: 元の create_function(name, func) として動作（func.length に従う）
-	// - nArg >= 0: 指定された固定引数数 nArg で登録
-	// - nArg < 0:  SQLite 内部仕様準拠（minArgs = -nArg - 1）〜 UDF_MAX_ARGS まで一括登録
-	const origCreateFunction = DBProto.create_function;
-	DBProto.create_function = function (name, func, nArg) {
-		if (nArg === undefined) {
-			return origCreateFunction.call(this, name, func);
-		}
+	// C API バインディング（初回のみ遅延初期化）
+	let capi = null;
+	function getCapi() {
+		if (capi) return capi;
+		capi = {
+			create_function_v2: SQL.cwrap('sqlite3_create_function_v2', 'number',
+				['number', 'string', 'number', 'number', 'number', 'number', 'number', 'number', 'number']),
+			value_type: SQL.cwrap('sqlite3_value_type', 'number', ['number']),
+			value_double: SQL.cwrap('sqlite3_value_double', 'number', ['number']),
+			value_text: SQL.cwrap('sqlite3_value_text', 'string', ['number']),
+			value_bytes: SQL.cwrap('sqlite3_value_bytes', 'number', ['number']),
+			value_blob: SQL.cwrap('sqlite3_value_blob', 'number', ['number']),
+			result_null: SQL.cwrap('sqlite3_result_null', null, ['number']),
+			result_int: SQL.cwrap('sqlite3_result_int', null, ['number', 'number']),
+			result_double: SQL.cwrap('sqlite3_result_double', null, ['number', 'number']),
+			result_text: SQL.cwrap('sqlite3_result_text', null, ['number', 'string', 'number', 'number']),
+			result_blob: SQL.cwrap('sqlite3_result_blob', null, ['number', 'number', 'number', 'number']),
+			result_error: SQL.cwrap('sqlite3_result_error', null, ['number', 'string', 'number'])
+		};
+		return capi;
+	}
 
+	const origCreateFunction = DBProto.create_function;
+
+	// 旧方式（ループ展開版）を別名で保持
+	DBProto.create_function_compat = function (name, func, nArg) {
+		if (nArg === undefined) return origCreateFunction.call(this, name, func);
 		if (nArg < 0) {
 			const minArgs = -nArg - 1;
 			for (let n = minArgs; n <= UDF_MAX_ARGS; n++) {
 				const argNames = Array.from({ length: n }, (_, i) => `a${i + 1}`);
-				const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);')
-					.bind({ func });
+				const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);').bind({ func });
 				origCreateFunction.call(this, name, wrapper);
 			}
 			return this;
 		}
-
-		// nArg >= 0 が明示された場合は、仮引数の数を nArg に揃えて登録
 		const argNames = Array.from({ length: nArg }, (_, i) => `a${i + 1}`);
-		const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);')
-			.bind({ func });
+		const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);').bind({ func });
 		return origCreateFunction.call(this, name, wrapper);
+	};
+
+	// 2. C API 直叩き対応版 create_function(name, func, nArg)
+	// - nArg 未指定 または nArg >= 0: sql.js 標準登録（高速・安全）
+	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1, 引数上限なし）として登録
+	DBProto.create_function = function (name, func, nArg) {
+		if (nArg === undefined || nArg >= 0) {
+			return DBProto.create_function_compat.call(this, name, func, nArg);
+		}
+
+		const api = getCapi();
+		const minArgs = -nArg - 1;
+		const SQLITE_UTF8 = 1;
+		const SQLITE_DETERMINISTIC = 0x800;
+		const SQLITE_TRANSIENT = -1;
+
+		// xFunc(sqlite3_context *pCtx, int argc, sqlite3_value **argv)
+		const xFuncPtr = SQL.addFunction((pCtx, argc, argv) => {
+			if (argc < minArgs) {
+				api.result_error(pCtx, `wrong number of arguments to function ${name}()`, -1);
+				return;
+			}
+			try {
+				const args = new Array(argc);
+				for (let i = 0; i < argc; i++) {
+					const pVal = SQL.getValue(argv + i * 4, 'i32');
+					const type = api.value_type(pVal);
+					if (type === 5) { // SQLITE_NULL
+						args[i] = null;
+					} else if (type === 1 || type === 2) { // SQLITE_INTEGER / SQLITE_FLOAT
+						args[i] = api.value_double(pVal);
+					} else if (type === 3) { // SQLITE_TEXT
+						args[i] = api.value_text(pVal);
+					} else { // SQLITE_BLOB (4)
+						const len = api.value_bytes(pVal);
+						const ptr = api.value_blob(pVal);
+						args[i] = len > 0 ? SQL.HEAPU8.slice(ptr, ptr + len) : new Uint8Array(0);
+					}
+				}
+
+				const res = func(...args);
+
+				// JS の返り値の型に応じて SQLite へ自動返却
+				if (res === null || res === undefined) {
+					api.result_null(pCtx);
+				} else if (typeof res === 'number') {
+					Number.isInteger(res) ? api.result_int(pCtx, res) : api.result_double(pCtx, res);
+				} else if (typeof res === 'boolean') {
+					api.result_int(pCtx, res ? 1 : 0);
+				} else if (res instanceof Uint8Array) {
+					const ptr = SQL._malloc(res.byteLength);
+					SQL.HEAPU8.set(res, ptr);
+					api.result_blob(pCtx, ptr, res.byteLength, SQLITE_TRANSIENT);
+					SQL._free(ptr);
+				} else {
+					api.result_text(pCtx, String(res), -1, SQLITE_TRANSIENT);
+				}
+			} catch (err) {
+				api.result_error(pCtx, String(err && err.message ? err.message : err), -1);
+			}
+		}, 'viii');
+
+		// DB close 時に関数ポインタを解放できるよう記録
+		if (!this._udfPointers) this._udfPointers = [];
+		this._udfPointers.push(xFuncPtr);
+
+		// nArg = -1（真の可変長）として登録
+		const rc = api.create_function_v2(
+			this.db, name, -1, SQLITE_UTF8 | SQLITE_DETERMINISTIC, 0, xFuncPtr, 0, 0, 0
+		);
+		if (rc !== 0) {
+			SQL.removeFunction(xFuncPtr);
+			throw new Error(`sqlite3_create_function_v2(${name}) failed: ${rc}`);
+		}
+		return this;
+	};
+
+	// DB クローズ時に登録した関数ポインタをクリーンアップ
+	const origClose = DBProto.close;
+	DBProto.close = function () {
+		if (this._udfPointers) {
+			this._udfPointers.forEach(ptr => {
+				try { SQL.removeFunction(ptr); } catch (_) {}
+			});
+			this._udfPointers = [];
+		}
+		return origClose.apply(this, arguments);
 	};
 }
 
