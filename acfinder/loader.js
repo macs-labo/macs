@@ -1384,16 +1384,23 @@ function extendSqlJs(SQL) {
 	if (DBProto._extended) return;
 	DBProto._extended = true;
 
-	// 1. サブ DB を ArrayBuffer / Uint8Array から直接 ATTACH するメソッド
+	// 1. サブ DB を ArrayBuffer / Uint8Array から ATTACH するメソッド（sql.js 1.17.0 対応版）
 	DBProto.attachArrayBuffer = function (data, dbname = 'sub') {
 		if (!data) return this;
 		const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-		const safeName = dbname.replace(/[^a-zA-Z0-9_-]/g, '_');
-		const vfsPath = `/attach_${safeName}_${Date.now()}.db`;
 		const escapedSchema = dbname.replace(/"/g, '""');
 
-		SQL.FS.writeFile(vfsPath, bytes);
-		this.run(`ATTACH DATABASE '${vfsPath}' AS "${escapedSchema}";`);
+		// sql.js は SQL.FS を公開していないため、一時 Database インスタンス経由で MEMFS パスを取得する
+		const tmpDb = new SQL.Database(bytes);
+		try {
+			const dbList = tmpDb.exec('PRAGMA database_list;');
+			const vfsPath = dbList[0].values[0][2];
+			this.run(`ATTACH DATABASE '${vfsPath.replace(/'/g, "''")}' AS "${escapedSchema}";`);
+		} finally {
+			// アタッチ完了後は一時 JS インスタンスを閉じてメモリを解放する（MEMFS 上のファイルは ATTACH 側で維持される）
+			tmpDb.close();
+		}
+
 		return this;
 	};
 
