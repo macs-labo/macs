@@ -1472,19 +1472,44 @@ function extendSqlJs(SQL) {
 		return origCreateFunction.call(this, name, wrapper);
 	};
 
+	// WASM の生メモリ (WebAssembly.Memory) を取得するヘルパー
+	let wasmMem = null;
+	function getWasmMemory() {
+		if (wasmMem) return wasmMem;
+		// Emscripten 標準のプロパティ候補を順に確認
+		const candidates = [
+			SQL.wasmMemory,
+			SQL.asm && SQL.asm.memory,
+			SQL.exports && SQL.exports.memory
+		];
+		for (const c of candidates) {
+			if (c instanceof WebAssembly.Memory) {
+				wasmMem = c;
+				return wasmMem;
+			}
+		}
+		// それでも見つからない場合は SQL オブジェクト直下のプロパティから WebAssembly.Memory を探索
+		for (const val of Object.values(SQL)) {
+			if (val instanceof WebAssembly.Memory) {
+				wasmMem = val;
+				return wasmMem;
+			}
+			if (val && typeof val === 'object' && val.memory instanceof WebAssembly.Memory) {
+				wasmMem = val.memory;
+				return wasmMem;
+			}
+		}
+		return null;
+	}
+
 	// 2. C API 直叩き対応版 create_function(name, func, nArg)
-	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
-	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1, 引数上限なし）として登録
 	DBProto.create_function = function (name, func, nArg) {
 		if (nArg === undefined || nArg >= 0) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
-		// addFunction や HEAPU8 が利用できないビルドの場合のみ互換モードへフォールバック
-		console.log('addFunction', typeof SQL.addFunction);
-		console.log('HEAP32', typeof SQL.HEAP32);
-		console.log('HEAPU8', typeof SQL.HEAPU8);
-		if (typeof SQL.addFunction !== 'function' || !SQL.HEAPU8) {
+		const mem = getWasmMemory();
+		if (typeof SQL.addFunction !== 'function' || !mem) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
@@ -1502,10 +1527,11 @@ function extendSqlJs(SQL) {
 			}
 			try {
 				const args = new Array(argc);
-				// SQL.HEAP32 が未公開でも、HEAPU8.buffer（WASMメモリ）から32ビット整数ビューを貼れば確実に読める
-				// ※メモリ拡張で buffer が再確保される可能性があるため、呼び出しのたびにビューを取得する
-				const heap32 = SQL.HEAP32 || new Int32Array(SQL.HEAPU8.buffer);
+				// WebAssembly.Memory の buffer から都度ビューを作成（メモリ拡張にも対応）
+				const buf = mem.buffer;
+				const heap32 = new Int32Array(buf);
 				const baseIdx = argv >> 2;
+
 				for (let i = 0; i < argc; i++) {
 					const pVal = heap32[baseIdx + i];
 					const type = api.value_type(pVal);
@@ -1518,7 +1544,7 @@ function extendSqlJs(SQL) {
 					} else { // SQLITE_BLOB (4)
 						const len = api.value_bytes(pVal);
 						const ptr = api.value_blob(pVal);
-						args[i] = len > 0 ? SQL.HEAPU8.slice(ptr, ptr + len) : new Uint8Array(0);
+						args[i] = len > 0 ? new Uint8Array(buf, ptr, len).slice() : new Uint8Array(0);
 					}
 				}
 
@@ -1533,7 +1559,7 @@ function extendSqlJs(SQL) {
 					api.result_int(pCtx, res ? 1 : 0);
 				} else if (res instanceof Uint8Array) {
 					const ptr = SQL._malloc(res.byteLength);
-					SQL.HEAPU8.set(res, ptr);
+					new Uint8Array(mem.buffer, ptr, res.byteLength).set(res);
 					api.result_blob(pCtx, ptr, res.byteLength, SQLITE_TRANSIENT);
 					SQL._free(ptr);
 				} else {
