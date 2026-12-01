@@ -1483,7 +1483,7 @@ function extendSqlJs(SQL) {
 		// addFunction や HEAPU8 が利用できないビルドの場合のみ互換モードへフォールバック
 		console.log('addFunction', typeof SQL.addFunction);
 		console.log('HEAP32', typeof SQL.HEAP32);
-		console.log('HEAPU8', typeof HEAPU8);
+		console.log('HEAPU8', typeof SQL.HEAPU8);
 		if (typeof SQL.addFunction !== 'function' || !SQL.HEAPU8) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
