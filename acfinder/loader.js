@@ -946,6 +946,14 @@ function initDB() {
 	}
 }
 
+//attach sub database
+//async function attachDB(sdb, name) {
+function attachDB(sdb, name) {
+	let fsdb = sdb.exec('pragma database_list;')[0].values[0][2];
+	db.run(`attach database ${fsdb.split('/').pop()} as ${name};`);
+	console.log(`Attatch ${name}`);
+}
+
 //unzip
 async function unzip(abuf, name) {
 	const dbname = name.split('.').shift() + '.db';
@@ -1093,20 +1101,19 @@ function applySqlJsCompat(sqlite3) {
 
 		const results = [];
 		let currentResult = null;
+		let currentValues = null;
 
 		const opts = {
 			sql: sql,
 			rowMode: 'array',
 			callback: function (row, stmt) {
 				if (!currentResult || currentResult._stmt !== stmt) {
-					currentResult = {
-						columns: stmt.getColumnNames(),
-						values: [],
-						_stmt: stmt
-					};
+					currentValues = [];
+					currentResult = { columns: stmt.getColumnNames(), values: currentValues, _stmt: stmt };
 					results.push(currentResult);
 				}
-				currentResult.values.push(row);
+				//currentResult.values.push(row);
+				currentValues.push(row);
 			}
 		};
 
