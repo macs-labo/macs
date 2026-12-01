@@ -1509,6 +1509,7 @@ function extendSqlJs(SQL) {
 		}
 
 		const mem = getWasmMemory();
+		console.log('mem:', mem);
 		if (typeof SQL.addFunction !== 'function' || !mem) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
