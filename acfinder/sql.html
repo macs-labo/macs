@@ -2072,7 +2072,7 @@ function sqlGetFunctions() {
 	try {
 		const res = db.exec("PRAGMA function_list");
 		if (res.length === 0) return [];
-		const rows = res.values;
+		const rows = res[0].values;
 
 		if (UDF_MAX_ARGS > 0) {
 			// フォールバック(compat)モード: UDF_MAX_ARGS と一致する登録があれば可変長扱い
