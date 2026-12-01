@@ -45,6 +45,41 @@ if (!debug) {
 	console.warn = noop; // 警告も消したい場合
 }
 
+// WASM メモリの捕捉
+let capturedWasmMemory = null;
+(function() {
+	const origInstantiate = WebAssembly.instantiate;
+	WebAssembly.instantiate = async function(...args) {
+		const res = await origInstantiate.apply(this, args);
+		const inst = res.instance || res;
+		if (inst && inst.exports) {
+			for (const exp of Object.values(inst.exports)) {
+				if (exp instanceof WebAssembly.Memory) {
+					capturedWasmMemory = exp;
+					break;
+				}
+			}
+		}
+		return res;
+	};
+	if (WebAssembly.instantiateStreaming) {
+		const origStreaming = WebAssembly.instantiateStreaming;
+		WebAssembly.instantiateStreaming = async function(...args) {
+			const res = await origStreaming.apply(this, args);
+			const inst = res.instance || res;
+			if (inst && inst.exports) {
+				for (const exp of Object.values(inst.exports)) {
+					if (exp instanceof WebAssembly.Memory) {
+						capturedWasmMemory = exp;
+						break;
+					}
+				}
+			}
+			return res;
+		};
+	}
+})();
+
 //IndexedDB を削除
 //const DBDeleteRequest = window.indexedDB.deleteDatabase('fileCacheDB');
 
@@ -1406,7 +1441,7 @@ async function getSqliteInstance() {
 }
 */
 
-const UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（sql.htmlの補完判定と共通参照）
+const UDF_MAX_ARGS = 5; // 可変長UDFの最大引数数（sql.htmlの補完判定と共通参照）
 
 function extendSqlJs(SQL) {
 	const DBProto = SQL.Database.prototype;
@@ -1473,33 +1508,8 @@ function extendSqlJs(SQL) {
 	};
 
 	// WASM の生メモリ (WebAssembly.Memory) を取得するヘルパー
-	let wasmMem = null;
 	function getWasmMemory() {
-		if (wasmMem) return wasmMem;
-		// Emscripten 標準のプロパティ候補を順に確認
-		const candidates = [
-			SQL.wasmMemory,
-			SQL.asm && SQL.asm.memory,
-			SQL.exports && SQL.exports.memory
-		];
-		for (const c of candidates) {
-			if (c instanceof WebAssembly.Memory) {
-				wasmMem = c;
-				return wasmMem;
-			}
-		}
-		// それでも見つからない場合は SQL オブジェクト直下のプロパティから WebAssembly.Memory を探索
-		for (const val of Object.values(SQL)) {
-			if (val instanceof WebAssembly.Memory) {
-				wasmMem = val;
-				return wasmMem;
-			}
-			if (val && typeof val === 'object' && val.memory instanceof WebAssembly.Memory) {
-				wasmMem = val.memory;
-				return wasmMem;
-			}
-		}
-		return null;
+		return capturedWasmMemory;
 	}
 
 	// 2. C API 直叩き対応版 create_function(name, func, nArg)
