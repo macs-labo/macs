@@ -508,7 +508,7 @@ function outputTable(selector, result, option = {}) {
 		manualColumnMove: true, // 列移動プラグインを有効化
 		manualColumnResize: true, // 列幅変更を有効化
 		manualColumnFreeze: true, // 列固定を有効化
-		hiddenColumns: { indicators: true }, // 列非表示を有効化
+		//hiddenColumns: { indicators: true }, // 列非表示を有効化
 		columnSorting: true, // 列ソートを有効化
 		filters: true, // フィルタープラグインを有効化
 		dropdownMenu: dropdownMenuItems, // 必要なドロップダウンメニュー（フィルター含む）のみ設定
@@ -573,6 +573,7 @@ function outputTable(selector, result, option = {}) {
 			updateContainerRect(this);
 			updatePageSize(this);
 			updateFooter(this);
+			this.updateSettings({ hiddenColumns: { indicators: true } });
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
