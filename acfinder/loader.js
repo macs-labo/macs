@@ -1512,6 +1512,8 @@ function extendSqlJs(SQL) {
 
 		// 0 .. minArgs - 1 個の引数で呼ばれた際にエラーを投げるダミー関数を自動登録
 		// （※別途 2引数版などを明示登録した場合はそちらが上書きされる）
+		if (!this._variadicMinArgs) this._variadicMinArgs = new Map();
+		this._variadicMinArgs.set(name.toLowerCase(), minArgs);
 		for (let i = 0; i < minArgs; i++) {
 			dummySet.add(i);
 			const argNames = Array.from({ length: i }, (_, idx) => `a${idx + 1}`);
