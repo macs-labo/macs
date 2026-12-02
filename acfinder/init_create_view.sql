@@ -69,31 +69,7 @@ CREATE TEMP TABLE t_tokusai AS
 SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango;
 DELETE FROM t_tokusai WHERE kongo > cojas;
 COMMIT;
---薬剤タブ　成分表示用ビュー作成 jppnet カラムはコメントアウト
 /*
-BEGIN TRANSACTION;
-DROP VIEW IF EXISTS tvSeibun;
-CREATE TEMP VIEW tvSeibun AS
-  SELECT
-      bango,
-      ippanmei,
-      seibun,
-      keito,
-      koka,
-      --NULL AS JPP系統名,
-      --NULL AS kagakumei,
-      nodo,
-      --NULL AS nodochu,
-      seibunEikyo,
-      IFNULLSTR(dokusei,'-') AS dokusei,
-      jogai,
-      --NULL AS jyogai1,
-      --NULL AS jyogai2,
-      biko
-  FROM kihon as k
-  LEFT JOIN dokusei AS d ON d.ippanmei = k.ippanmei OR seibunmei = k.ippanmei;
-COMMIT;
-*/
 -- 作物タブ、一時テーブル、ビュー作成
 BEGIN TRANSACTION; 
 --作物タブ相当　一時テーブル作成
@@ -430,6 +406,7 @@ CREATE TEMP VIEW tvTsushoTekiyoRkSaku5 AS SELECT DISTINCT
         seizaidokusei, yoto, koka, zaikei 
     FROM ttTekiyoSaku; 
 COMMIT;
+*/
 
 /* acis.zip 標準ビュー concat 書き換え 2025.10.11 追加 */
 drop view if exists vs_sakumotsu;
