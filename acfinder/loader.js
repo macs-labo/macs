@@ -1502,7 +1502,8 @@ async function getSqliteInstance() {
 		locateFile: (file) => `${sqlJsPath}${file}`,
 		wasmMemory: capturedWasmMemory
 	});
-
+	console.log(typeof SQL.addFunction, Object.keys(SQL));
+	
 	extendSqlJs(SQL);
 	return SQL;
 }
