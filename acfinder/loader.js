@@ -45,6 +45,7 @@ if (!debug) {
 	console.warn = noop; // 警告も消したい場合
 }
 
+/*
 // WASM メモリの捕捉（捕捉完了後に自動でフックを解除）
 let capturedWasmMemory = null;
 (function() {
@@ -82,6 +83,7 @@ let capturedWasmMemory = null;
 		};
 	}
 })();
+*/
 
 //IndexedDB を削除
 //const DBDeleteRequest = window.indexedDB.deleteDatabase('fileCacheDB');
@@ -1622,6 +1624,7 @@ function extendSqlJs(SQL) {
 	};
 }
 
+/*
 // sql.js 初期化共通ヘルパー（<script>タグの src から wasm のパスを自動解決）
 async function getSqliteInstance() {
 	const sqlJsScript = Array.from(document.scripts).find(
@@ -1636,6 +1639,43 @@ async function getSqliteInstance() {
 	const SQL = await initSqlJs({
 		locateFile: (file) => `${sqlJsPath}${file}`
 	});
+	extendSqlJs(SQL);
+	return SQL;
+}
+*/
+
+// グローバル変数（または getSqliteInstance 内のスコープ）
+let capturedWasmMemory = null;
+
+// sql.js 初期化共通ヘルパー wasmMemory 取得版（<script>タグの src から wasm のパスを自動解決）
+async function getSqliteInstance() {
+	// 1. WebAssembly.Memory のサポート確認とインスタンス生成
+	if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Memory !== 'function') {
+		throw new Error('お使いのブラウザは WebAssembly に対応していないため、この機能を利用できません。最新のブラウザをご利用ください。');
+	}
+
+	try {
+		// initial: 256 (16MB) にしておけば sql-wasm の要求初期値を確実に満たせます
+		// maximum: 32768 (2GB) まで自動拡張可能
+		capturedWasmMemory = new WebAssembly.Memory({ initial: 256, maximum: 32768 });
+	} catch (e) {
+		throw new Error('ブラウザのセキュリティ制限またはメモリ不足により、データベースエンジンを起動できませんでした。');
+	}
+
+	const sqlJsScript = Array.from(document.scripts).find(
+		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
+	);
+	if (!sqlJsScript) {
+		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
+	}
+	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
+
+	// 2. initSqlJs に wasmMemory を直接渡す
+	const SQL = await initSqlJs({
+		locateFile: (file) => `${sqlJsPath}${file}`,
+		wasmMemory: capturedWasmMemory
+	});
+
 	extendSqlJs(SQL);
 	return SQL;
 }
