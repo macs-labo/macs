@@ -45,37 +45,40 @@ if (!debug) {
 	console.warn = noop; // 警告も消したい場合
 }
 
-// WASM メモリの捕捉
+// WASM メモリの捕捉（捕捉完了後に自動でフックを解除）
 let capturedWasmMemory = null;
 (function() {
 	const origInstantiate = WebAssembly.instantiate;
-	WebAssembly.instantiate = async function(...args) {
-		const res = await origInstantiate.apply(this, args);
-		const inst = res.instance || res;
+	const origStreaming = WebAssembly.instantiateStreaming;
+
+	function restoreHooks() {
+		WebAssembly.instantiate = origInstantiate;
+		if (origStreaming) {
+			WebAssembly.instantiateStreaming = origStreaming;
+		}
+	}
+
+	function extractMemory(res) {
+		const inst = res && (res.instance || res);
 		if (inst && inst.exports) {
 			for (const exp of Object.values(inst.exports)) {
 				if (exp instanceof WebAssembly.Memory) {
 					capturedWasmMemory = exp;
+					restoreHooks(); // 捕捉できたら即座にフックを解除
 					break;
 				}
 			}
 		}
 		return res;
+	}
+
+	WebAssembly.instantiate = async function(...args) {
+		return extractMemory(await origInstantiate.apply(this, args));
 	};
-	if (WebAssembly.instantiateStreaming) {
-		const origStreaming = WebAssembly.instantiateStreaming;
+
+	if (origStreaming) {
 		WebAssembly.instantiateStreaming = async function(...args) {
-			const res = await origStreaming.apply(this, args);
-			const inst = res.instance || res;
-			if (inst && inst.exports) {
-				for (const exp of Object.values(inst.exports)) {
-					if (exp instanceof WebAssembly.Memory) {
-						capturedWasmMemory = exp;
-						break;
-					}
-				}
-			}
-			return res;
+			return extractMemory(await origStreaming.apply(this, args));
 		};
 	}
 })();
@@ -904,20 +907,24 @@ function registerCustomFunctions() {
 		return args.length % 2 === 1 ? args[args.length - 1] : null;
 	}, -3);
 
-	// LIKE_IN: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
-	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -4);
-	db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
-
 	// MATCH: 2引数(左辺 MATCH 右辺)
 	db.create_function('MATCH', (jsonOrPattern, value) => likeInJson(value, jsonOrPattern), 2);
 
-	// N_CONCAT: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
-	db.create_function('N_CONCAT', (con, ...args) => nConcatCore(con, args), -4);
-	db.create_function('N_CONCAT', (con, jsonStr) => nConcatJson(con, jsonStr), 2);
+	// LIKE_IN: 3引数以上(可変長スカラー: nArg = -4)
+	db.create_function('LIKE_IN', (value, ...patterns) => likeInCore(value, patterns), -4);
 
-	// D_CONCAT: 2引数(JSON配列) と 3引数以上(可変長スカラー: nArg = -4)
+	// N_CONCAT: 3引数以上(可変長スカラー: nArg = -4)
+	db.create_function('N_CONCAT', (con, ...args) => nConcatCore(con, args), -4);
+
+	// D_CONCAT: 3引数以上(可変長スカラー: nArg = -4)
 	db.create_function('D_CONCAT', (con, ...args) => dConcatCore(con, args), -4);
-	db.create_function('D_CONCAT', (con, jsonStr) => dConcatJson(con, jsonStr), 2);
+
+	// UDF_MAX_ARGS > 0 の時は2引数(JSON配列) LIKE_IN, N_CONCAT, D_CONCAT を登録
+	if (UDF_MAX_ARGS > 0) {
+		db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
+		db.create_function('N_CONCAT', (con, jsonStr) => nConcatJson(con, jsonStr), 2);
+		db.create_function('D_CONCAT', (con, jsonStr) => dConcatJson(con, jsonStr), 2);
+	}
 
 	// ACFinder 互換 aggregate concat 名称は gn_concat に変更
 	db.create_aggregate('GN_CONCAT', {

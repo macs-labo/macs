@@ -2077,7 +2077,7 @@ function sqlGetFunctions() {
 		if (UDF_MAX_ARGS > 0) {
 			// フォールバック(compat)モード: UDF_MAX_ARGS と一致する登録があれば可変長扱い
 			rows.forEach(r => {
-				const name = r, narg = r;
+				const name = r[0], narg = r[4];
 				if (narg === UDF_MAX_ARGS || narg < 0) {
 					variadicNames.add(name.toLowerCase());
 				}
