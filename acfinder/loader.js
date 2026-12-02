@@ -1487,6 +1487,7 @@ async function getSqliteInstance() {
 	} catch (e) {
 		throw new Error('ブラウザのセキュリティ制限またはメモリ不足により、データベースエンジンを起動できませんでした。');
 	}
+	console.log('wasmMemory:', capturedWasmMemory);
 
 	const sqlJsScript = Array.from(document.scripts).find(
 		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
