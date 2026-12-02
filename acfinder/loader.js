@@ -45,10 +45,10 @@ if (!debug) {
 	console.warn = noop; // 警告も消したい場合
 }
 
-/*
 // WASM メモリの捕捉（捕捉完了後に自動でフックを解除）
 let capturedWasmMemory = null;
 (function() {
+	if (typeof WebAssembly === 'undefined') return;
 	const origInstantiate = WebAssembly.instantiate;
 	const origStreaming = WebAssembly.instantiateStreaming;
 
@@ -83,7 +83,6 @@ let capturedWasmMemory = null;
 		};
 	}
 })();
-*/
 
 //IndexedDB を削除
 //const DBDeleteRequest = window.indexedDB.deleteDatabase('fileCacheDB');
@@ -1450,64 +1449,6 @@ async function getSqliteInstance() {
 }
 */
 
-/*
-// sql.js 初期化共通ヘルパー（<script>タグの src から wasm のパスを自動解決）
-async function getSqliteInstance() {
-	const sqlJsScript = Array.from(document.scripts).find(
-		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
-	);
-	if (!sqlJsScript) {
-		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
-	}
-	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
-	if (debug) console.log('[sql.js Path]', sqlJsPath);
-
-	const SQL = await initSqlJs({
-		locateFile: (file) => `${sqlJsPath}${file}`
-	});
-	extendSqlJs(SQL);
-	return SQL;
-}
-*/
-
-// グローバル変数（または getSqliteInstance 内のスコープ）
-let capturedWasmMemory = null;
-
-// sql.js 初期化共通ヘルパー wasmMemory 取得版（<script>タグの src から wasm のパスを自動解決）
-async function getSqliteInstance() {
-	// 1. WebAssembly.Memory のサポート確認とインスタンス生成
-	if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Memory !== 'function') {
-		throw new Error('お使いのブラウザは WebAssembly に対応していないため、この機能を利用できません。最新のブラウザをご利用ください。');
-	}
-
-	try {
-		// initial: 256 (16MB) にしておけば sql-wasm の要求初期値を確実に満たせます
-		// maximum: 32768 (2GB) まで自動拡張可能
-		capturedWasmMemory = new WebAssembly.Memory({ initial: 256, maximum: 32768 });
-	} catch (e) {
-		throw new Error('ブラウザのセキュリティ制限またはメモリ不足により、データベースエンジンを起動できませんでした。');
-	}
-	console.log('wasmMemory:', capturedWasmMemory);
-
-	const sqlJsScript = Array.from(document.scripts).find(
-		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
-	);
-	if (!sqlJsScript) {
-		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
-	}
-	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
-
-	// 2. initSqlJs に wasmMemory を直接渡す
-	const SQL = await initSqlJs({
-		locateFile: (file) => `${sqlJsPath}${file}`,
-		wasmMemory: capturedWasmMemory
-	});
-	console.log(typeof SQL.addFunction, Object.keys(SQL));
-
-	extendSqlJs(SQL);
-	return SQL;
-}
-
 var UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（真の可変長登録に成功した場合は 0 にリセット）
 
 function extendSqlJs(SQL) {
@@ -1578,7 +1519,6 @@ function extendSqlJs(SQL) {
 	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
 	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1）として登録し、0 .. minArgs-1 にはエラー関数を登録
 	DBProto.create_function = function (name, func, nArg) {
-			console.log('[UDF]', name, { nArg, hasAddFunc: typeof SQL.addFunction, hasMem: !!capturedWasmMemory, UDF_MAX_ARGS });
 			if (nArg === undefined || nArg >= 0) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
@@ -1682,6 +1622,65 @@ function extendSqlJs(SQL) {
 		return origClose.apply(this, arguments);
 	};
 }
+
+// sql.js 初期化共通ヘルパー
+async function getSqliteInstance() {
+	if (typeof WebAssembly === 'undefined' || typeof WebAssembly.instantiate !== 'function') {
+		throw new Error('お使いのブラウザは WebAssembly に対応していないため、この機能を利用できません。最新のブラウザをご利用ください。');
+	}
+
+	const sqlJsScript = Array.from(document.scripts).find(
+		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
+	);
+	if (!sqlJsScript) {
+		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
+	}
+	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
+	if (debug) console.log('[sql.js Path]', sqlJsPath);
+
+	const SQL = await initSqlJs({
+		locateFile: (file) => `${sqlJsPath}${file}`
+	});
+	console.log('wasmMemory:', capturedWasmMemory);
+	extendSqlJs(SQL);
+	return SQL;
+}
+
+/*
+// sql.js 初期化共通ヘルパー wasmMemory 取得版（<script>タグの src から wasm のパスを自動解決）
+async function getSqliteInstance() {
+	// 1. WebAssembly.Memory のサポート確認とインスタンス生成
+	if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Memory !== 'function') {
+		throw new Error('お使いのブラウザは WebAssembly に対応していないため、この機能を利用できません。最新のブラウザをご利用ください。');
+	}
+
+	try {
+		// initial: 256 (16MB) にしておけば sql-wasm の要求初期値を確実に満たせます
+		// maximum: 32768 (2GB) まで自動拡張可能
+		capturedWasmMemory = new WebAssembly.Memory({ initial: 256, maximum: 32768 });
+	} catch (e) {
+		throw new Error('ブラウザのセキュリティ制限またはメモリ不足により、データベースエンジンを起動できませんでした。');
+	}
+
+	const sqlJsScript = Array.from(document.scripts).find(
+		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
+	);
+	if (!sqlJsScript) {
+		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
+	}
+	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
+
+	// 2. initSqlJs に wasmMemory を直接渡す
+	const SQL = await initSqlJs({
+		locateFile: (file) => `${sqlJsPath}${file}`,
+		wasmMemory: capturedWasmMemory
+	});
+	console.log(typeof SQL.addFunction, Object.keys(SQL));
+
+	extendSqlJs(SQL);
+	return SQL;
+}
+*/
 
 // DB ロード(新版): サーバ DB ファイルと IndexedDB 保存ファイルのタイムスタンプを比較して、サーバが新しければサーバからフェッチ、それ以外なら IndexedDB からロード
 async function fetchDB(optiondb = '') {
