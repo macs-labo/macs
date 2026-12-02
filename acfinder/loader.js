@@ -1503,7 +1503,7 @@ async function getSqliteInstance() {
 		wasmMemory: capturedWasmMemory
 	});
 	console.log(typeof SQL.addFunction, Object.keys(SQL));
-	
+
 	extendSqlJs(SQL);
 	return SQL;
 }
@@ -1578,7 +1578,8 @@ function extendSqlJs(SQL) {
 	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
 	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1）として登録し、0 .. minArgs-1 にはエラー関数を登録
 	DBProto.create_function = function (name, func, nArg) {
-		if (nArg === undefined || nArg >= 0) {
+			console.log('[UDF]', name, { nArg, hasAddFunc: typeof SQL.addFunction, hasMem: !!capturedWasmMemory, UDF_MAX_ARGS });
+			if (nArg === undefined || nArg >= 0) {
 			return DBProto.create_function_compat.call(this, name, func, nArg);
 		}
 
