@@ -2067,7 +2067,7 @@ function sqlGetColumns(schema, table) {
 // pragma function_list から関数の一覧を取得（同名でも引数の数が違うものは別候補。narg が負の値は可変長）
 function sqlGetFunctions() {
 	const map = new Map();
-	const dummyArgsMap = db?._dummyUdfArgs;
+	const variadicUdfs = db?._variadicUdfs;
 
 	try {
 		const res = db.exec("PRAGMA function_list");
@@ -2079,7 +2079,7 @@ function sqlGetFunctions() {
 			const lower = name.toLowerCase();
 
 			// エラー用ダミーとして登録された引数数は補完候補から除外
-			if (dummyArgsMap?.get(lower)?.has(narg)) {
+			if (variadicUdfs?.get(lower)?.dummies.has(narg)) {
 				return;
 			}
 
@@ -2097,7 +2097,7 @@ function sqlGetFunctions() {
 
 // 関数の補完候補（選択すると name(,,) の形で引数の数だけカンマを入れ、カーソルを最初の引数の位置に置く）
 function sqlFunctionItem(f) {
-	const minArgs = f.narg < 0 ? db?._variadicMinArgs?.get(f.name.toLowerCase()) : undefined;
+	const minArgs = f.narg < 0 ? db?._variadicUdfs?.get(f.name.toLowerCase())?.minArgs : undefined;
 	const argCount = f.narg < 0 ? (minArgs ?? 0) : f.narg;
 	const commas = ",".repeat(Math.max(argCount - 1, 0));
 	const call = f.name + "(" + commas + ")";

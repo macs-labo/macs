@@ -1493,29 +1493,28 @@ function extendSqlJs(SQL) {
 	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
 	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1）として登録し、0 .. minArgs-1 にはエラー関数を自動登録
 	DBProto.create_function = function (name, func, nArg) {
-		if (!this._dummyUdfArgs) this._dummyUdfArgs = new Map();
+		if (!this._variadicUdfs) this._variadicUdfs = new Map();
 		const lowerName = name.toLowerCase();
 
 		if (nArg === undefined || nArg >= 0) {
 			// 本物の固定長 UDF が登録されたら、同じ引数数のダミー記録を解除
 			const actualArgs = nArg !== undefined ? nArg : func.length;
-			this._dummyUdfArgs.get(lowerName)?.delete(actualArgs);
+			this._variadicUdfs.get(lowerName)?.dummies.delete(actualArgs);
 			return origCreateFunction.call(this, name, func);
 		}
 
 		const api = getCapi();
 		const minArgs = -nArg - 1;
-		const dummySet = this._dummyUdfArgs.get(lowerName) || new Set();
 		const SQLITE_UTF8 = 1;
 		const SQLITE_DETERMINISTIC = 0x800;
 		const SQLITE_TRANSIENT = -1;
 
 		// 0 .. minArgs - 1 個の引数で呼ばれた際にエラーを投げるダミー関数を自動登録
 		// （※別途 2引数版などを明示登録した場合はそちらが上書きされる）
-		if (!this._variadicMinArgs) this._variadicMinArgs = new Map();
-		this._variadicMinArgs.set(name.toLowerCase(), minArgs);
+		const entry = this._variadicUdfs.get(lowerName) || { minArgs, dummies: new Set() };
+		entry.minArgs = minArgs;
 		for (let i = 0; i < minArgs; i++) {
-			dummySet.add(i);
+			entry.dummies.add(i);
 			const argNames = Array.from({ length: i }, (_, idx) => `a${idx + 1}`);
 			const errFunc = new Function(
 				...argNames,
@@ -1523,7 +1522,7 @@ function extendSqlJs(SQL) {
 			);
 			origCreateFunction.call(this, name, errFunc);
 		}
-		this._dummyUdfArgs.set(lowerName, dummySet);
+		this._variadicUdfs.set(lowerName, entry);
 
 		// xFunc(sqlite3_context *pCtx, int argc, sqlite3_value **argv)
 		const xFuncPtr = SQL.addFunction((pCtx, argc, argv) => {
