@@ -920,13 +920,6 @@ function registerCustomFunctions() {
 	// D_CONCAT: 3引数以上(可変長スカラー: nArg = -4)
 	db.create_function('D_CONCAT', (con, ...args) => dConcatCore(con, args), -4);
 
-	// UDF_MAX_ARGS > 0 の時は2引数(JSON配列) LIKE_IN, N_CONCAT, D_CONCAT を登録
-	if (UDF_MAX_ARGS > 0) {
-		db.create_function('LIKE_IN', (value, jsonOrPattern) => likeInJson(value, jsonOrPattern), 2);
-		db.create_function('N_CONCAT', (con, jsonStr) => nConcatJson(con, jsonStr), 2);
-		db.create_function('D_CONCAT', (con, jsonStr) => dConcatJson(con, jsonStr), 2);
-	}
-
 	// ACFinder 互換 aggregate concat 名称は gn_concat に変更
 	db.create_aggregate('GN_CONCAT', {
 		init: () => '',
@@ -1449,8 +1442,6 @@ async function getSqliteInstance() {
 }
 */
 
-var UDF_MAX_ARGS = 10; // 可変長UDFの最大引数数（真の可変長登録に成功した場合は 0 にリセット）
-
 function extendSqlJs(SQL) {
 	const DBProto = SQL.Database.prototype;
 	if (DBProto._extended) return;
@@ -1498,37 +1489,23 @@ function extendSqlJs(SQL) {
 
 	const origCreateFunction = DBProto.create_function;
 
-	// 旧方式（ループ展開版）を別名で保持
-	DBProto.create_function_compat = function (name, func, nArg) {
-		if (nArg === undefined) return origCreateFunction.call(this, name, func);
-		if (nArg < 0) {
-			const minArgs = -nArg - 1;
-			for (let n = minArgs; n <= UDF_MAX_ARGS; n++) {
-				const argNames = Array.from({ length: n }, (_, i) => `a${i + 1}`);
-				const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);').bind({ func });
-				origCreateFunction.call(this, name, wrapper);
-			}
-			return this;
-		}
-		const argNames = Array.from({ length: nArg }, (_, i) => `a${i + 1}`);
-		const wrapper = new Function(...argNames, 'return this.func.apply(null, arguments);').bind({ func });
-		return origCreateFunction.call(this, name, wrapper);
-	};
-
 	// 2. C API 直叩き対応版 create_function(name, func, nArg)
 	// - nArg 未指定 または nArg >= 0: sql.js 標準登録
-	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1）として登録し、0 .. minArgs-1 にはエラー関数を登録
+	// - nArg < 0: C API 経由で真の可変長 UDF（narg = -1）として登録し、0 .. minArgs-1 にはエラー関数を自動登録
 	DBProto.create_function = function (name, func, nArg) {
-			if (nArg === undefined || nArg >= 0) {
-			return DBProto.create_function_compat.call(this, name, func, nArg);
-		}
+		if (!this._dummyUdfArgs) this._dummyUdfArgs = new Map();
+		const lowerName = name.toLowerCase();
 
-		if (typeof SQL.addFunction !== 'function' || !capturedWasmMemory) {
-			return DBProto.create_function_compat.call(this, name, func, nArg);
+		if (nArg === undefined || nArg >= 0) {
+			// 本物の固定長 UDF が登録されたら、同じ引数数のダミー記録を解除
+			const actualArgs = nArg !== undefined ? nArg : func.length;
+			this._dummyUdfArgs.get(lowerName)?.delete(actualArgs);
+			return origCreateFunction.call(this, name, func);
 		}
 
 		const api = getCapi();
 		const minArgs = -nArg - 1;
+		const dummySet = this._dummyUdfArgs.get(lowerName) || new Set();
 		const SQLITE_UTF8 = 1;
 		const SQLITE_DETERMINISTIC = 0x800;
 		const SQLITE_TRANSIENT = -1;
@@ -1536,6 +1513,7 @@ function extendSqlJs(SQL) {
 		// 0 .. minArgs - 1 個の引数で呼ばれた際にエラーを投げるダミー関数を自動登録
 		// （※別途 2引数版などを明示登録した場合はそちらが上書きされる）
 		for (let i = 0; i < minArgs; i++) {
+			dummySet.add(i);
 			const argNames = Array.from({ length: i }, (_, idx) => `a${idx + 1}`);
 			const errFunc = new Function(
 				...argNames,
@@ -1543,6 +1521,7 @@ function extendSqlJs(SQL) {
 			);
 			origCreateFunction.call(this, name, errFunc);
 		}
+		this._dummyUdfArgs.set(lowerName, dummySet);
 
 		// xFunc(sqlite3_context *pCtx, int argc, sqlite3_value **argv)
 		const xFuncPtr = SQL.addFunction((pCtx, argc, argv) => {
@@ -1606,7 +1585,6 @@ function extendSqlJs(SQL) {
 			SQL.removeFunction(xFuncPtr);
 			throw new Error(`sqlite3_create_function_v2(${name}) failed: ${rc}`);
 		}
-		UDF_MAX_ARGS = 0; // 真の可変長登録に成功したことを示す
 		return this;
 	};
 
@@ -1623,7 +1601,7 @@ function extendSqlJs(SQL) {
 	};
 }
 
-// sql.js 初期化共通ヘルパー
+// sql.js 初期化共通ヘルパー（<script>タグの src から wasm のパスを自動解決）
 async function getSqliteInstance() {
 	if (typeof WebAssembly === 'undefined' || typeof WebAssembly.instantiate !== 'function') {
 		throw new Error('お使いのブラウザは WebAssembly に対応していないため、この機能を利用できません。最新のブラウザをご利用ください。');
@@ -1641,46 +1619,15 @@ async function getSqliteInstance() {
 	const SQL = await initSqlJs({
 		locateFile: (file) => `${sqlJsPath}${file}`
 	});
-	console.log('wasmMemory:', capturedWasmMemory);
-	extendSqlJs(SQL);
-	return SQL;
-}
 
-/*
-// sql.js 初期化共通ヘルパー wasmMemory 取得版（<script>タグの src から wasm のパスを自動解決）
-async function getSqliteInstance() {
-	// 1. WebAssembly.Memory のサポート確認とインスタンス生成
-	if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Memory !== 'function') {
-		throw new Error('お使いのブラウザは WebAssembly に対応していないため、この機能を利用できません。最新のブラウザをご利用ください。');
+	// 初期化直後にメモリ捕捉と C API バインディングの利用可否を検証
+	if (!capturedWasmMemory || typeof SQL.addFunction !== 'function') {
+		throw new Error('データベースエンジンのメモリ空間にアクセスできませんでした。最新の Chrome / Edge / Safari / Firefox などの標準ブラウザをご利用ください。');
 	}
-
-	try {
-		// initial: 256 (16MB) にしておけば sql-wasm の要求初期値を確実に満たせます
-		// maximum: 32768 (2GB) まで自動拡張可能
-		capturedWasmMemory = new WebAssembly.Memory({ initial: 256, maximum: 32768 });
-	} catch (e) {
-		throw new Error('ブラウザのセキュリティ制限またはメモリ不足により、データベースエンジンを起動できませんでした。');
-	}
-
-	const sqlJsScript = Array.from(document.scripts).find(
-		s => s.src && (s.src.includes('sql-wasm') || s.src.includes('sql.js'))
-	);
-	if (!sqlJsScript) {
-		throw new Error('sql.js のスクリプトタグが見つかりませんでした。');
-	}
-	const sqlJsPath = sqlJsScript.src.substring(0, sqlJsScript.src.lastIndexOf('/') + 1);
-
-	// 2. initSqlJs に wasmMemory を直接渡す
-	const SQL = await initSqlJs({
-		locateFile: (file) => `${sqlJsPath}${file}`,
-		wasmMemory: capturedWasmMemory
-	});
-	console.log(typeof SQL.addFunction, Object.keys(SQL));
 
 	extendSqlJs(SQL);
 	return SQL;
 }
-*/
 
 // DB ロード(新版): サーバ DB ファイルと IndexedDB 保存ファイルのタイムスタンプを比較して、サーバが新しければサーバからフェッチ、それ以外なら IndexedDB からロード
 async function fetchDB(optiondb = '') {

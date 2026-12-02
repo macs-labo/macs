@@ -2067,56 +2067,28 @@ function sqlGetColumns(schema, table) {
 // pragma function_list から関数の一覧を取得（同名でも引数の数が違うものは別候補。narg が負の値は可変長）
 function sqlGetFunctions() {
 	const map = new Map();
-	const variadicNames = new Set();
+	const dummyArgsMap = db?._dummyUdfArgs;
 
 	try {
 		const res = db.exec("PRAGMA function_list");
 		if (res.length === 0) return [];
 		const rows = res[0].values;
 
-		if (UDF_MAX_ARGS > 0) {
-			// フォールバック(compat)モード: UDF_MAX_ARGS と一致する登録があれば可変長扱い
-			rows.forEach(r => {
-				const name = r[0], narg = r[4];
-				if (narg === UDF_MAX_ARGS || narg < 0) {
-					variadicNames.add(name.toLowerCase());
-				}
-			});
+		rows.forEach(r => {
+			const name = r[0], type = r[2], narg = r[4];
+			const lower = name.toLowerCase();
 
-			rows.forEach(r => {
-				const name = r[0], type = r[2], narg = r[4];
-				const lower = name.toLowerCase();
-				const effectiveNarg = variadicNames.has(lower) ? -1 : narg;
-				const key = lower + "\0" + effectiveNarg;
+			// エラー用ダミーとして登録された引数数は補完候補から除外
+			if (dummyArgsMap?.get(lower)?.has(narg)) {
+				return;
+			}
 
-				if (!map.has(key)) {
-					map.set(key, { name, narg: effectiveNarg, types: new Set() });
-				}
-				map.get(key).types.add(type);
-			});
-		} else {
-			// 真の可変長モード (narg < 0): 同名の 0, 1 引数(エラー用ダミー)は無視し、2 引数以上は採用
-			rows.forEach(r => {
-				const name = r[0], narg = r[4];
-				if (narg < 0) {
-					variadicNames.add(name.toLowerCase());
-				}
-			});
-
-			rows.forEach(r => {
-				const name = r[0], type = r[2], narg = r[4];
-				const lower = name.toLowerCase();
-				if (variadicNames.has(lower) && (narg === 0 || narg === 1)) {
-					return;
-				}
-				const key = lower + "\0" + narg;
-
-				if (!map.has(key)) {
-					map.set(key, { name, narg, types: new Set() });
-				}
-				map.get(key).types.add(type);
-			});
-		}
+			const key = lower + "\0" + narg;
+			if (!map.has(key)) {
+				map.set(key, { name, narg, types: new Set() });
+			}
+			map.get(key).types.add(type);
+		});
 	} catch (e) { console.warn("function_list failed:", e); }
 
 	return Array.from(map.values()).sort((a, b) =>
@@ -2124,22 +2096,34 @@ function sqlGetFunctions() {
 }
 
 // 関数の補完候補（選択すると name(,,) の形で引数の数だけカンマを入れ、カーソルを最初の引数の位置に置く）
-function sqlFunctionItem(f) {
-	const commas = ",".repeat(Math.max(f.narg - 1, 0));
-	const call = f.name + "(" + commas + ")";
-	const kind = (f.types.has("a") ? " 集約" : "") + (f.types.has("w") ? " ウィンドウ可" : "");
-	return {
-		text: call, displayText: call,
-		meta: (f.narg < 0 ? "可変引数" : f.narg + "引数") + kind,
-		className: "CodeMirror-hint-function",
-		hint: function(cm, data, completion) {
-			const to = data.to;
-			const hasParen = cm.getRange(to, CodeMirror.Pos(to.line, to.ch + 1)) === "("; // 既に ( がある場合は名前だけ
-			cm.replaceRange(hasParen ? f.name : call, data.from, to, "complete");
-			// 引数があれば最初の引数の位置（( の直後）、引数なしなら ) の後ろにカーソルを置く
-			cm.setCursor(CodeMirror.Pos(data.from.line, data.from.ch + f.name.length + (f.narg === 0 ? 2 : 1)));
-		}
-	};
+function sqlGetFunctions() {
+	const map = new Map();
+	const dummyArgsMap = db?._dummyUdfArgs;
+
+	try {
+		const res = db.exec("PRAGMA function_list");
+		if (res.length === 0) return [];
+		const rows = res[0].values;
+
+		rows.forEach(r => {
+			const name = r[0], type = r[2], narg = r[4];
+			const lower = name.toLowerCase();
+
+			// エラー用ダミーとして登録された引数数は補完候補から除外
+			if (dummyArgsMap?.get(lower)?.has(narg)) {
+				return;
+			}
+
+			const key = lower + "\0" + narg;
+			if (!map.has(key)) {
+				map.set(key, { name, narg, types: new Set() });
+			}
+			map.get(key).types.add(type);
+		});
+	} catch (e) { console.warn("function_list failed:", e); }
+
+	return Array.from(map.values()).sort((a, b) =>
+		a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
 }
 
 function sqlFindObject(objs, schema, name) {
