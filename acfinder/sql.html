@@ -2097,7 +2097,7 @@ function sqlGetFunctions() {
 
 // 関数の補完候補（選択すると name(,,) の形で引数の数だけカンマを入れ、カーソルを最初の引数の位置に置く）
 function sqlFunctionItem(f) {
-	const minArgs = f.narg < 0 ? db?._variadicUdfs?.get(f.name.toLowerCase())?.minArgs : undefined;
+	const minArgs = f.narg < -1 ? -f.narg - 1: f.narg < 0 ? db?._variadicUdfs?.get(f.name.toLowerCase())?.minArgs : undefined;
 	const argCount = f.narg < 0 ? (minArgs ?? 0) : f.narg;
 	const commas = ",".repeat(Math.max(argCount - 1, 0));
 	const call = f.name + "(" + commas + ")";
