@@ -177,7 +177,7 @@ async function initSearch() {
 	const feedCond = currentCat === 'momi' ? "momi = 1" :
 					!currentExclude4hppd ? "ine = 1" :
 					"ine = 1 and n_concat(',', mid1, mid2, mid3, mid4, mid5) not like '%H:27%'";
-					//"ine = 1 and not like_in(shurui, (select json_group_array('%'||ippanmei||'%') from rac2 where mid like '%H:27%'))";
+					//"ine = 1 and not shurui MATCH (select json_group_array('%'||ippanmei||'%') from rac2 where mid like '%H:27%')";
 */
 	const feedCond = `${currentCat} = 1` + (currentCat === 'ine' && currentExclude4hppd ? " and n_concat(',', mid1, mid2, mid3, mid4, mid5) not like '%H:27%'" : '');
 	const cropCond = currentCat === 'momi' ? "sakumotsu not like '%苗%' and jiki not regexp '種前|種時|緑化|耕起|移植時'" :
