@@ -128,11 +128,11 @@ async function setupPestCrop() {
 			CREATE TEMP TABLE ttTekiyoByochu AS
 			select * from tv_tsushoTekiyo where tsusho in
 			(select distinct tsusho from t_tekiyo where
-				':'||concat_ws(':', replace(byochu, '、', ':'), mokuteki)||':' match (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedByochuCsv}))
+				':'||concat_ws(':', replace(byochu, '、', ':'), mokuteki)||':' MATCH (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedByochuCsv}))
 			);
 			with t_idsaku as (select distinct idsaku, 1 as registered from ttTekiyoByochu left join m_sakumotsu using(sakumotsu) where sakumotsu not like '%除く%' order by idsaku)
 			,t_idlist as (select n_concat(',','"'||substr(idsaku,1,2)||'00000000000000"','"'||substr(idsaku,1,4)||'000000000000"','"'||substr(idsaku,1,6)||'0000000000"','"'||substr(idsaku,1,8)||'00000000"','"'||substr(idsaku,1,12)||'0000"','"'||idsaku||'"') as idlist from t_idsaku)
-			select idsaku, class, ifnull(registered, 0) as toroku, sakumotsu, shukakubui, betsumei, ':'||replace(n_concat('、', strconv(sakumotsu, 'k'), strconv(betsumei, 'k'), ruby), '、', ':')||':' as keywords from m_sakumotsu left join t_idsaku using(idsaku) where like_in(idsaku, (select '['||gn_concat(',',idlist)||']' from t_idlist));
+			select idsaku, class, ifnull(registered, 0) as toroku, sakumotsu, shukakubui, betsumei, ':'||replace(n_concat('、', strconv(sakumotsu, 'k'), strconv(betsumei, 'k'), ruby), '、', ':')||':' as keywords from m_sakumotsu left join t_idsaku using(idsaku) where idsaku MATCH (select '['||gn_concat(',',idlist)||']' from t_idlist);
 		`;
 		if (debug) console.log(cropTreeSql.replace(/^\t+/gm, ''));
 		pestCropManager = new CropTreeManager('#pestCropTree', onCheckPestCrop, false);

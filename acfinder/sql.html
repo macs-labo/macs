@@ -19,8 +19,8 @@
 <link rel="stylesheet" type="text/css" href="./loader.css" />
 <link rel="stylesheet" type="text/css" href="./filer.css" />
 <!-- 本プロジェクト共通外部ライブラリ -->
-<!-- sqlite-wasm ライブラリ -->
-<script src="https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm@3.51.1-build2/sqlite-wasm/jswasm/sqlite3.js"></script>
+<!-- SQL.js ライブラリ -->
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.17.0/dist/sql-wasm.js"></script>
 <!-- JSZip.js ライブラリ -->
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <!-- ExcelJS ライブラリ -->
@@ -2014,24 +2014,32 @@ function analyzeSqlContext(text, idx) {
 	}
 	return { kind, schema: schemaQ, qualifier, word, prefix, quote, refs };
 }
-
 // スキーマ一覧（名前解決の優先順: temp → main → attach 済み）とテーブル・ビュー一覧を取得
 function sqlSnapshot() {
 	const names = ["temp", "main"];
 	try {
-		db.exec({ sql: "PRAGMA database_list", returnValue: 'resultRows', rowMode: 'object' }).forEach(r => {
-			if (!names.some(n => n.toLowerCase() === String(r.name).toLowerCase())) names.push(r.name);
-		});
+		const res = db.exec("PRAGMA database_list");
+		if (res.length > 0) {
+			const nameIdx = res[0].columns.indexOf("name");
+			res[0].values.forEach(r => {
+				const schemaName = r[nameIdx];
+				if (!names.some(n => n.toLowerCase() === String(schemaName).toLowerCase())) {
+					names.push(schemaName);
+				}
+			});
+		}
 	} catch (e) { console.warn("database_list failed:", e); }
+
 	const objs = [];
 	names.forEach(schema => {
 		const master = schema.toLowerCase() === "temp" ? "sqlite_temp_master" : '"' + schema.replace(/"/g, '""') + '".sqlite_master';
 		try {
-			db.exec({
-				sql: "SELECT name, type FROM " + master + " WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name",
-				returnValue: 'resultRows',
-				rowMode: 'object'
-			}).forEach(r => objs.push({ schema, name: r.name, type: r.type }));
+			const res = db.exec(
+				"SELECT name, type FROM " + master + " WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
+			);
+			if (res.length > 0) {
+				res[0].values.forEach(r => objs.push({ schema, name: r[0], type: r[1] }));
+			}
 		} catch (e) { console.warn("schema " + schema + " not readable:", e); }
 	});
 	return { schemas: names, objs };
@@ -2040,12 +2048,16 @@ function sqlSnapshot() {
 // 指定テーブルのカラム名を取得（pragma_table_info にスキーマも渡す）
 function sqlGetColumns(schema, table) {
 	try {
-		return db.exec({
-			sql: "SELECT name, type, pk FROM pragma_table_info(?, ?)",
-			bind: [table, schema],
-			returnValue: 'resultRows',
-			rowMode: 'object'
-		});
+		const res = db.exec(
+			"SELECT name, type, pk FROM pragma_table_info(?, ?)",
+			[table, schema]
+		);
+		if (res.length === 0) return [];
+		return res[0].values.map(r => ({
+			name: r[0],
+			type: r[1],
+			pk: r[2]
+		}));
 	} catch (e) {
 		console.warn("pragma_table_info failed for " + schema + "." + table + ":", e);
 		return [];
@@ -2055,46 +2067,56 @@ function sqlGetColumns(schema, table) {
 // pragma function_list から関数の一覧を取得（同名でも引数の数が違うものは別候補。narg が負の値は可変長）
 function sqlGetFunctions() {
 	const map = new Map();
-	const variadicNames = new Set(); // narg = -1 を持つ関数名（小文字）を記録
+	const variadicUdfs = db?._variadicUdfs;
 
 	try {
-		db.exec({ sql: "PRAGMA function_list", returnValue: 'resultRows', rowMode: 'object' }).forEach(r => {
-			const { name, type, narg } = r;
-			const lowerName = name.toLowerCase();
-			if (narg === -1) variadicNames.add(lowerName);
+		const res = db.exec("PRAGMA function_list");
+		if (res.length === 0) return [];
+		const rows = res[0].values;
 
-			const key = lowerName + "\0" + narg;
-			if (!map.has(key)) map.set(key, { name, narg, types: new Set() }); // 文字コード違いの重複を除く
+		rows.forEach(r => {
+			const name = r[0], type = r[2], narg = r[4];
+			const lower = name.toLowerCase();
+
+			// エラー用ダミーとして登録された引数数は補完候補から除外
+			if (variadicUdfs?.get(lower)?.dummies.has(narg)) {
+				return;
+			}
+
+			const key = lower + "\0" + narg;
+			if (!map.has(key)) {
+				map.set(key, { name, narg, types: new Set() });
+			}
 			map.get(key).types.add(type);
 		});
 	} catch (e) { console.warn("function_list failed:", e); }
 
-	return Array.from(map.values())
-		.filter(f => {
-			const lower = f.name.toLowerCase();
-			if ((f.narg === 0 || f.narg === 1) && variadicNames.has(lower)) return false;
-			if (f.narg === 2 && /^._concat$/.test(lower)) return false;
-			return true;
-		})
-		.sort((a, b) =>
-			a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
+	return Array.from(map.values()).sort((a, b) =>
+		a.name.localeCompare(b.name) || (a.narg < 0 ? 1 : 0) - (b.narg < 0 ? 1 : 0) || a.narg - b.narg);
 }
 
 // 関数の補完候補（選択すると name(,,) の形で引数の数だけカンマを入れ、カーソルを最初の引数の位置に置く）
 function sqlFunctionItem(f) {
-	const commas = ",".repeat(Math.max(f.narg - 1, 0));
+	const minArgs = f.narg < -1 ? -f.narg - 1: f.narg < 0 ? db?._variadicUdfs?.get(f.name.toLowerCase())?.minArgs : undefined;
+	const argCount = f.narg < 0 ? (minArgs ?? 0) : f.narg;
+	const commas = ",".repeat(Math.max(argCount - 1, 0));
 	const call = f.name + "(" + commas + ")";
 	const kind = (f.types.has("a") ? " 集約" : "") + (f.types.has("w") ? " ウィンドウ可" : "");
+	const argMeta = f.narg < 0
+		? "可変引数" + (minArgs !== undefined ? `(最小${minArgs})` : "")
+		: f.narg + "引数";
+
 	return {
-		text: call, displayText: call,
-		meta: (f.narg < 0 ? "可変引数" : f.narg + "引数") + kind,
+		text: call,
+		displayText: call,
+		meta: argMeta + kind,
 		className: "CodeMirror-hint-function",
 		hint: function(cm, data, completion) {
 			const to = data.to;
 			const hasParen = cm.getRange(to, CodeMirror.Pos(to.line, to.ch + 1)) === "("; // 既に ( がある場合は名前だけ
 			cm.replaceRange(hasParen ? f.name : call, data.from, to, "complete");
 			// 引数があれば最初の引数の位置（( の直後）、引数なしなら ) の後ろにカーソルを置く
-			cm.setCursor(CodeMirror.Pos(data.from.line, data.from.ch + f.name.length + (f.narg === 0 ? 2 : 1)));
+			cm.setCursor(CodeMirror.Pos(data.from.line, data.from.ch + f.name.length + (argCount === 0 ? 2 : 1)));
 		}
 	};
 }
