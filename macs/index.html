@@ -19,11 +19,13 @@ const head = `
 <h3>携帯農薬検索システム(MACS)</h3>
 `;
 
+const archdir = 'https://raw.githubusercontent.com/macs-labo/macs/main/archives';
+
 const main = `
 <h4>MACS の開発・公開終了について</h4>
 <p>ACFinderBE Mobile に MACS 以上の機能を搭載し終えたので、検索システムの公開は終了しました。 ソースは macs.zip に残しておきますが、検索システムとしては ACFinderBE Mobile をご利用ください。</p>
 <h4>MACS ソース</h4>
-<p><a href="./macs.zip" class="file">macs.zip</a></p>
+<p><a href="${archdir}/macs.zip" class="file">macs.zip</a></p>
 <h4>ACFinderBE Mobile</h4>
 <p class="node"><button class="menu" type="button" onclick="window.open('${acfbpath}/?mode=mobile', '_blank')"><span>強制 Mobile モードで起動</span><span>≫</span></button></p>
 `;
