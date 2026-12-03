@@ -97,7 +97,10 @@ async function fetchSjisText(url) {
 const datadir = window.location.href.includes('vercel.app') ? 'https://raw.githubusercontent.com/macs-labo/macs/main/data' : '.';
 
 const style = '';
-
+let head = `
+<h1>${sitename}</h1>
+<h2>${branch}</h2>
+`;
 let main = '';
 
 // getLastModified 関数は DOMContentLoaded 後に呼び出さないと NetworkError になるため、common.js から initVars 関数を呼び出す
