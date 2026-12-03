@@ -13,7 +13,7 @@ function renderedHtml() {
 <!--<link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">-->
 <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" sizes="180x180">
 <link rel="icon" type="image/png" href="/android-chrome-192x192.png" sizes="192x192">
-<link rel="stylesheet" type="text/css" href="/macs/style.macs.css" />
+<link rel="stylesheet" type="text/css" href="/macs.css" />
 <style type="text/css">
 a {
   color: black;
