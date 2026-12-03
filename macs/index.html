@@ -4,16 +4,27 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>携帯農薬検索実験室</title>
-<link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" sizes="180x180">
-<link rel="icon" type="image/png" href="/android-chrome-192x192.png" sizes="192x192">
-<link rel="stylesheet" type="text/css" href="/style.macs.css" />
-<script type="text/javascript" src="/setup.js"></script>
-<script type="text/javascript" src="/common.js"></script>
+<link rel="apple-touch-icon" href="../apple-touch-icon-180x180.png" sizes="180x180">
+<link rel="icon" type="image/png" href="../android-chrome-192x192.png" sizes="192x192">
+<link rel="stylesheet" type="text/css" href="../style.macs.css" />
+<script type="text/javascript" src="./setup.js"></script>
+<script type="text/javascript" src="./common.js"></script>
 <script>
 
 const style = `
 em {
   color: red;
+}
+.node button {
+  line-height: 1.3rem;
+	padding: 0.4rem 0.8rem;
+  width: 16.8rem;
+  height: auto;
+}
+.node button.menu {
+  display: flex;
+	justify-content: space-between;
+	align-items: center;
 }
 .file {
   display: inline-block;
@@ -36,12 +47,12 @@ const head = `
 `;
 
 const main = `
-  <h4>MACS の開発・公開終了について</h4>
-  <p>ACFinderBE Mobile に MACS 以上の機能を搭載し終えたので、検索システムの公開も終了します。 ソースは macs.zip に残しておきますが、検索システムとしては ACFinderBE Mobile をご利用ください。</p>
-  <h4>MACS ソース</h4>
-  <p><button type="button" class="help">１</button><a href="./macs.zip" class="file">macs.zip</a></p>
-  <h4>ACFinder Mobile</h4>
-  <p class="node"><button class="menu" type="button" onclick="location.href='$root/$acfbpath/?mode=mobile'">ACFinderBE Mobile ≫</button></p>
+<h4>MACS の開発・公開終了について</h4>
+<p>ACFinderBE Mobile に MACS 以上の機能を搭載し終えたので、検索システムの公開も終了します。 ソースは macs.zip に残しておきますが、検索システムとしては ACFinderBE Mobile をご利用ください。</p>
+<h4>MACS ソース</h4>
+<p><a href="./macs.zip" class="file">macs.zip</a></p>
+<h4>ACFinder Mobile</h4>
+<p class="node"><button class="menu" type="button" onclick="window.open('${acfbpath}/?mode=mobile', '_blank')"><span>ACFinderBE Mobile</span><span>≫</span></button></p>
 `;
 
 const navi = `<p><button type="button" class="jump" onclick="location.href='../'">⋘ ${sitename}${branch}</button></p>\n`;
