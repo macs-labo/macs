@@ -83,9 +83,9 @@ jobs:
             exit 1
           fi
 
-          # ZIPは本来の挙動通り、シンプルにカレントディレクトリ（acfinder内）に出力します
+          mkdir -p ../archive
           ALL_FILES=("${BASEFILES[@]}" "${EXTRA_FILES[@]}")
-          if zip -Dq "$ZIP_FILENAME" "${ALL_FILES[@]}"; then
+          if zip -Dq "../archive/$ZIP_FILENAME" "${ALL_FILES[@]}"; then
             echo "Created ${ZIP_FILENAME}"
           else
             echo "Failed to create ${ZIP_FILENAME}" >&2
@@ -111,8 +111,8 @@ jobs:
       - name: Upload ZIP as Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: release-artifact # ダウンロードされる外側のZIPの名前
-          path: acfinder/${{ env.ZIP_FILENAME }} # 中身に本物の「acfinder2026.xxxx.zip」だけを入れます
+          name: release-artifact
+          path: archive/${{ env.ZIP_FILENAME }}
           retention-days: 5
 
       - name: Switch to main branch and Push
@@ -121,14 +121,15 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@://github.com"
 
-          mv "acfinder/${{ env.ZIP_FILENAME }}" /tmp/
+          mv "archive/${{ env.ZIP_FILENAME }}" /tmp/
 
           git fetch origin main
           git checkout main
 
-          mv "/tmp/${{ env.ZIP_FILENAME }}" ./acfinder/
+          mkdir -p archive
+          mv "/tmp/${{ env.ZIP_FILENAME }}" archive/
 
-          git add "acfinder/${{ env.ZIP_FILENAME }}"
+          git add "archive/${{ env.ZIP_FILENAME }}"
           
           if git diff --staged --quiet; then
             echo "No changes to commit. ${{ env.ZIP_FILENAME }} is already up to date."
