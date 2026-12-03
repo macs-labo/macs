@@ -1,5 +1,6 @@
 .git
 .github/
+archives/
 cron/
 acfinder/acfinder*.zip
 data/*
