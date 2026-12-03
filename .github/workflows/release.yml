@@ -83,9 +83,9 @@ jobs:
             exit 1
           fi
 
-          mkdir -p ../archive
+          mkdir -p ../archives
           ALL_FILES=("${BASEFILES[@]}" "${EXTRA_FILES[@]}")
-          if zip -Dq "../archive/$ZIP_FILENAME" "${ALL_FILES[@]}"; then
+          if zip -Dq "../archives/$ZIP_FILENAME" "${ALL_FILES[@]}"; then
             echo "Created ${ZIP_FILENAME}"
           else
             echo "Failed to create ${ZIP_FILENAME}" >&2
@@ -112,7 +112,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-artifact
-          path: archive/${{ env.ZIP_FILENAME }}
+          path: archives/${{ env.ZIP_FILENAME }}
           retention-days: 5
 
       - name: Switch to main branch and Push
@@ -121,15 +121,15 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@://github.com"
 
-          mv "archive/${{ env.ZIP_FILENAME }}" /tmp/
+          mv "archives/${{ env.ZIP_FILENAME }}" /tmp/
 
           git fetch origin main
           git checkout main
 
-          mkdir -p archive
-          mv "/tmp/${{ env.ZIP_FILENAME }}" archive/
+          mkdir -p archives
+          mv "/tmp/${{ env.ZIP_FILENAME }}" archives/
 
-          git add "archive/${{ env.ZIP_FILENAME }}"
+          git add "archives/${{ env.ZIP_FILENAME }}"
           
           if git diff --staged --quiet; then
             echo "No changes to commit. ${{ env.ZIP_FILENAME }} is already up to date."
