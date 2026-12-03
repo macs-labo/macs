@@ -9,7 +9,7 @@ data/*
 !data/index.html
 macs/*
 !macs/index.html
-!macs/macs.zip
+#!macs/macs.zip
 api/
 LICENSE
 README.md
