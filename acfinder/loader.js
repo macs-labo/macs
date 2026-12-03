@@ -28,9 +28,8 @@ var lastUpdate = '';
 var currentDbUpdate = '';
 var dbStatusCached = false;
 
-const isCloud = window.location.hostname.match(/\.(vercel\.app|pages\.dev|github\.io)$/); // クラウドホスティング判定: ドメイン名が vercel.app, pages.dev, github.io
-const github = 'https://raw.githubusercontent.com/macs-labo/macs/main';
-const datdir = isCloud ? `${github}/data/` : '../data/'; // 実サーバ以外では github から取得
+const github = 'https://raw.githubusercontent.com/macs-labo/macs';
+const datdir = `${github}/main/data/`;
 const maindb = 'acis';
 const subdb  = 'spec';
 const local  = window.location.protocol.indexOf('file:') === 0;
@@ -1836,7 +1835,7 @@ window.addEventListener('DOMContentLoaded', function() {
 		title.textContent = 'ACFinderBE DT' + (debug ? ' 開発版' : '');
 		titleWrapper.appendChild(title);
 		const version = document.createElement('span');
-		const baseUrl = isCloud ? `${github}/acfinder` : '.';
+		const baseUrl = `${github}/${ debug ? 'dev' : 'main'}/acfinder`;
 		version.innerHTML = `Release <a href="${baseUrl}/acfinder${appVer}.zip">${appVer}</a>`;
 		titleWrapper.appendChild(version);
 		titleBar.appendChild(titleWrapper);
