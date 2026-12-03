@@ -22,10 +22,6 @@ on:
 
 jobs:
   sync-and-notify:
-    if: |
-      github.event_name != 'push' ||
-      contains(toJSON(github.event.commits.*.added), 'archives/acfinder') ||
-      contains(toJSON(github.event.commits.*.modified), 'archives/acfinder')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -34,17 +30,31 @@ jobs:
       app_version: ${{ steps.process-zip.outputs.app_version }}
 
     steps:
+      - name: Check for added or modified ZIP
+        id: push-filter
+        if: github.event_name == 'push'
+        run: |
+          ZIP=$(jq -r '[.commits[] | (.added[]?, .modified[]?)] | map(select(test("^archives/acfinder[0-9].*\\.zip$"))) | .[0] // empty' "$GITHUB_EVENT_PATH")
+          if [ -n "$ZIP" ]; then
+            echo "zip_changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "zip_changed=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        if: github.event_name != 'push' || steps.push-filter.outputs.zip_changed == 'true'
 
       - name: Process ZIP and Update Repository
         id: process-zip
         # Push時、または site_sync_only 以外が選択された時に実行
         if: |
-          github.event_name == 'push' || 
-          github.event.inputs.run_mode == 'full_sync' || 
-          github.event.inputs.run_mode == 'github_only' ||
-          github.event.inputs.run_mode == 'push_notification_only'
+          (github.event_name == 'push' && steps.push-filter.outputs.zip_changed == 'true') ||
+          (github.event_name == 'workflow_dispatch' && (
+            github.event.inputs.run_mode == 'full_sync' ||
+            github.event.inputs.run_mode == 'github_only' ||
+            github.event.inputs.run_mode == 'push_notification_only'
+          ))
         run: |
           # Push時は追加・変更されたZIP、手動実行時は最新のZIPを選択
           if [[ "${{ github.event_name }}" == "push" ]]; then
@@ -95,9 +105,11 @@ jobs:
       - name: Trigger Remote Sync
         # Push時、または手動で full_sync か site_sync_only を選択した時のみ実行
         if: |
-          github.event_name == 'push' ||
-          github.event.inputs.run_mode == 'full_sync' ||
-          github.event.inputs.run_mode == 'site_sync_only'
+          (github.event_name == 'push' && steps.push-filter.outputs.zip_changed == 'true') ||
+          (github.event_name == 'workflow_dispatch' && (
+            github.event.inputs.run_mode == 'full_sync' ||
+            github.event.inputs.run_mode == 'site_sync_only'
+          ))
         run: |
           # GitHub CDN の反映待ち
           # push 時、または run_mode が 'full_sync' の場合のみ待機
@@ -121,10 +133,10 @@ jobs:
           )
 
           # 各拠点を叩く
-          curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder2/.sync.acfinder.php$OPT"
           #curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder/.sync.acfinder.php$OPT"
           #curl "${CURL_OPTS[@]}" "https://macs.kabe.info/acfinder/.sync.acfinder.php$OPT"
           #curl "${CURL_OPTS[@]}" "https://noyaku.ebb.jp/acfinder/.sync.acfinder.php$OPT"
+          curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder2/.sync.acfinder.php$OPT"
 
   #deploy-vercel:
     #needs: sync-and-notify
