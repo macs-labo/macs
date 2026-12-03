@@ -1,9 +1,15 @@
 .git
 .github/
+archives/
 cron/
 acfinder/acfinder*.zip
 data/*
 !data/acis.zip
 !data/spec.zip
+!data/index.html
+macs/*
+!macs/index.html
+!macs/macs.zip
+#api/
 LICENSE
 README.md
