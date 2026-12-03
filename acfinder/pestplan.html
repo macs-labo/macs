@@ -4054,6 +4054,11 @@ window.addEventListener('beforeunload', (event) => {
 					<div class="captionLabel">生育ステージ</div>
 					<div id="stageContainer"></div>
 				</div>
+				<!-- 収穫前日数: 「収穫前日数を判定する」にチェックしたときだけ表示する(収穫開始時期は生育ステージの表で入力する) -->
+				<div id="harvestSection" class="hidden">
+					<div class="captionLabel">収穫前日数</div>
+					<div id="harvestContainer"></div>
+				</div>
 				<div class="captionLabel">薬剤別使用回数</div>
 				<div id="yakuzaiCountContainer"></div>
 				<div class="captionLabel">RAC・成分別使用回数</div>
@@ -4065,11 +4070,6 @@ window.addEventListener('beforeunload', (event) => {
 					<label title="展着剤・有機JAS使用可能成分及び特別栽培で非カウントの可能性がある成分を除く有効成分を合計します"><input type="radio" name="ojasCount" value="jas_tokusai" onchange="onOjasCountChange()">有機JAS・特栽可能性非カウント</label>
 				</div>
 				<div id="seibunContainer"></div>
-				<!-- 収穫前日数: 「収穫前日数を判定する」にチェックしたときだけ表示する(収穫開始時期は生育ステージの表で入力する) -->
-				<div id="harvestSection" class="hidden">
-					<div class="captionLabel">収穫前日数</div>
-					<div id="harvestContainer"></div>
-				</div>
 			</div>
 			<!-- #result は #planContainer の後に移動 -->
 			<div id="result"></div>
