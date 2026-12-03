@@ -1,9 +1,9 @@
 name: Sync ACFinderBE
 
 on:
-  #push:
-    #paths:
-      #- 'archives/acfinder[0-9]*.zip' # acfinder2026.0306.1200.zip 等の追加で発動
+  push:
+    paths:
+      - 'archives/acfinder[0-9]*.zip' # acfinder2026.0306.1200.zip 等の追加で発動
   workflow_dispatch:
     inputs:
       run_mode:
@@ -133,10 +133,10 @@ jobs:
           )
 
           # 各拠点を叩く
-          #curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder/.sync.acfinder.php$OPT"
-          #curl "${CURL_OPTS[@]}" "https://macs.kabe.info/acfinder/.sync.acfinder.php$OPT"
-          #curl "${CURL_OPTS[@]}" "https://noyaku.ebb.jp/acfinder/.sync.acfinder.php$OPT"
-          curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder2/.sync.acfinder.php$OPT"
+          curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder/.sync.acfinder.php$OPT"
+          curl "${CURL_OPTS[@]}" "https://macs.kabe.info/acfinder/.sync.acfinder.php$OPT"
+          curl "${CURL_OPTS[@]}" "https://noyaku.ebb.jp/acfinder/.sync.acfinder.php$OPT"
+          #curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder2/.sync.acfinder.php$OPT"
 
   #deploy-vercel:
     #needs: sync-and-notify
