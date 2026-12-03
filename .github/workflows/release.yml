@@ -106,14 +106,6 @@ jobs:
             git push origin HEAD
           fi
 
-      # ★ 修正ポイント: Artifactのフォルダ名（name）をZIPファイル名ではなく、ただの「外枠」にします
-      - name: Upload ZIP as Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-artifact
-          path: archives/${{ env.ZIP_FILENAME }}
-          retention-days: 5
-
       - name: Switch to main branch and Push
         if: ${{ github.event.inputs.push_to_main == 'true' }}
         run: |
