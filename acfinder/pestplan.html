@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -3149,19 +3148,7 @@ function planRowSlotText(row) {
 //             (「開花前は2回以内、開花後は3回以内」「出穂期以降は2回以内」)。防除時期との前後で、使用時期の文面だけでは
 //             決まらなかった行の枠を決める(computeRowEvents → 判定の行の eventDates → UsageLimit の matchTime)。
 //             同じ旬(記録モードは同じ日)・未入力の行は今までどおり(文面で決まらなければ可能性として数え、要確認)
-const STAGE_DEFS = [
-	{ key: '浸種', label: '浸種', note: '浸種前・浸種後の内訳枠', event: true },
-	{ key: '定植', label: '定植・移植', note: '苗床(育苗)と本圃(本田)の境目' },
-	{ key: '入水', label: '入水', note: '入水前・入水後の内訳枠', event: true },
-	{ key: '伏込', label: '伏せ込み', note: '伏せ込み前・後の内訳枠', event: true },
-	{ key: '加温', label: '加温開始', note: '加温直後などの内訳枠', event: true },
-	{ key: '幼穂形成', label: '幼穂形成期', note: '幼穂形成期・幼穂形成期後の内訳枠', event: true },
-	{ key: '出穂', label: '出穂期', note: '出穂期以降などの内訳枠', event: true },
-	{ key: '開花', label: '開花', note: '開花前・開花後の内訳枠', event: true },
-	{ key: '一次生理落果', label: '一次生理落果', note: '一次生理落果発生期の内訳枠', event: true },
-	{ key: '二次生理落果', label: '二次生理落果', note: '二次生理落果発生後の内訳枠', event: true },
-	{ key: '収穫開始', label: '収穫開始', note: '収穫前日数の判定の基準(混植は収穫のいちばん早い作物)' },
-];
+// 生育ステージの定義 STAGE_DEFS、段階別使用回数の読み取り parseStageKaisu・判定 judgeStageKaisu、必要なステージ neededStagesOf は pestplan.js にある(防除記録と共有)
 const stageValues = new Map();   // ステージ名 → { month, period, date }
 /** ステージの時期 { month, period, date }(未入力は '') */
 function getStageValue(key) {
@@ -3186,25 +3173,6 @@ function setStageSettings(obj, merge = false) {
 	renderStageTable();
 }
 
-/**
- * 段階別使用回数の読み取り: 使用回数「苗床:4回以内 本圃:3回以内」「育苗箱:1回、本田:2回以内」「苗床:2回以内」
- * → [{ label: '苗床', kind: 'NURSERY'|'FIELD', text: '4回以内', limit: 4 }]。この形でなければ null
- *   NURSERY: 苗床・育苗箱・育苗期・移植前・仮植床。FIELD: 本圃・本田・生育期・定植後・移植後
- */
-function parseStageKaisu(text) {
-	const s = String(text || '').normalize('NFKC').trim();
-	if (!s.includes(':')) return null;
-	const tokens = s.split(/[、,\s]+/).filter(Boolean);
-	const res = [];
-	for (const t of tokens) {
-		const m = t.match(/^([^:]+):(\d+)回(以内)?$/);
-		if (!m) return null;
-		const kind = /苗床|育苗|移植前|定植前|仮植/.test(m[1]) ? 'NURSERY' : /本圃|本田|生育期|定植後|移植後/.test(m[1]) ? 'FIELD' : null;
-		if (!kind) return null;
-		res.push({ label: m[1], kind, text: `${m[2]}回${m[3] || ''}`, limit: Number(m[2]) });
-	}
-	return res.length ? res : null;
-}
 
 /**
  * 段階別使用回数の行の段階。戻り値 Map(行 → { stage: 'NURSERY'|'FIELD'|'BOTH', st(段階の配列), by, question })
@@ -3215,42 +3183,24 @@ function parseStageKaisu(text) {
  *   (苗床での防除が無く、定植後から始まる計画のため)
  */
 function computeRowStages(rows) {
-	const res = new Map();
-	const targets = rows.map(row => ({ row, st: parseStageKaisu(row.cells[7]?.textContent) })).filter(x => x.st);
-	if (!targets.length) return res;
-	const tv = getStageValue('定植');
-	const tl = phiTimeline(rows, tv);   // 防除時期と定植を同じ通し日数にそろえる(定植は harvest の位置に入る)
-	let T = tl.harvest;
-	// 月旬で入れた定植(日付ではない)が1行目から9か月より後になるときは、1行目より前の定植とみなす
-	if (T && !(isRecordMode && /^\d{4}-\d{2}-\d{2}$/.test(tv.date)) && T[0] - tl.anchorAt > 270) T = [T[0] - 365, T[1] - 365];
-	targets.forEach(({ row, st }) => {
-		const kinds = [...new Set(st.map(x => x.kind))];
-		let stage = kinds.length === 1 ? kinds[0] : null;
-		let by = stage ? '使用回数' : '';
-		if (!stage && T) {
-			const r = tl.spray.get(row)?.r;
-			if (r) {
-				if (r[1] < T[0]) stage = 'NURSERY';
-				else if (r[0] > T[1]) stage = 'FIELD';
-				if (stage) by = '定植';
-			}
-		}
-		let question = null;
-		if (!stage) {
+	// 判定は pestplan.js の rowStagesOf(防除記録と共通)。ここでは行から値を取り出し、決まらない行の問い(要確認の選択)を渡す
+	return rowStagesOf(rows, {
+		kaisuOf: row => row.cells[7]?.textContent,
+		stageValue: getStageValue,
+		recordMode: isRecordMode,
+		timeline: (items, h) => phiTimeline(items, h),
+		onUnresolved: (row, st) => {
 			const tsusho = row.cells[4]?.textContent.trim() || '';
 			const kaisu = (row.cells[7]?.textContent || '').trim();
-			question = {
+			const question = {
 				kind: 'stage', key: 'stage\u0001' + tsusho + '\u0001' + kaisu.normalize('NFKC').replace(/\s+/g, ''), ref: row, rows: [row],
 				no: row.cells[1]?.textContent.trim() || '', tsusho,
 				title: `${tsusho}: 使用回数「${kaisu}」のどの段階での使用ですか(生育ステージの表で定植の時期を入れると防除時期から決まります)`,
 				options: st.map(x => ({ value: x.kind, label: `${x.label}(${x.text})` })),
 			};
-			const c = resolveUsageChoice(question);
-			if (c && kinds.includes(c)) { stage = c; question.answer = c; by = '選択'; }
-		}
-		res.set(row, { stage: stage || 'BOTH', st, by, question });
+			return { question, choice: resolveUsageChoice(question) };
+		},
 	});
-	return res;
 }
 let currentRowStages = new Map();   // 直近の判定で使った行の段階(computeRowStages)。成分の判定の行に stage として渡す
 
@@ -3260,85 +3210,23 @@ let currentRowStages = new Map();   // 直近の判定で使った行の段階(c
  *   計画モードの出来事の月旬は、定植と同じく1行目(カウント開始)以降に置き、1行目から9か月より後になるときは1行目より前とする
  */
 function computeRowEvents(rows) {
-	const res = new Map();
-	STAGE_DEFS.filter(d => d.event && stageValues.has(d.key)).forEach(d => {
-		const tl = phiTimeline(rows, getStageValue(d.key));
-		let E = tl.harvest;
-		if (!E) return;
-		const ev = getStageValue(d.key);
-		if (!(isRecordMode && /^\d{4}-\d{2}-\d{2}$/.test(ev.date)) && E[0] - tl.anchorAt > 270) E = [E[0] - 365, E[1] - 365];   // 定植と同じ: 月旬で入れた時期が1行目から9か月より後なら、1行目より前とみなす
-		rows.forEach(row => {
-			const r = tl.spray.get(row)?.r;
-			if (!r) return;
-			const rel = r[1] < E[0] ? 'before' : r[0] > E[1] ? 'after' : (isRecordMode && r[0] === r[1] && E[0] === E[1] && r[0] === E[0]) ? 'at' : null;   // 記録モードで同じ日
-			if (!rel) return;
-			if (!res.has(row)) res.set(row, new Map());
-			res.get(row).set(d.key, rel);
-		});
+	// 判定は pestplan.js の rowEventsOf(防除記録と共通)
+	return rowEventsOf(rows, {
+		stageValue: getStageValue,
+		hasStage: key => stageValues.has(key),
+		recordMode: isRecordMode,
+		timeline: (items, h) => phiTimeline(items, h),
 	});
-	return res;
 }
 let currentRowEvents = new Map();   // 直近の判定で使った行の出来事の前後(computeRowEvents)。成分の判定の行に eventDates として渡す
 
-/**
- * 段階別使用回数の登録の判定(本剤の使用回数)。rows: その登録の全使用行、stages: computeRowStages の結果。
- * 戻り値 { status(登録全体), byKind(段階ごとの判定), rowStatus(行 → その行の判定), facts(段階ごとの回数の文。現在の表示では使っていない) }。
- * 薬剤別使用回数の表では、段階ごとに行を分け(使用上限の欄を「苗床:4回以内」「本圃:3回以内」にする)、その段階の判定を出す。
- * 本剤の使用回数はほかの薬剤と同じく理由には書かない(使用回数・使用上限の欄で分かる)。
- *   段階の決まらない行(BOTH)は「可能性」: どの段階に振っても上限内 → ○、どう振っても超える → ×、振り方で変わる → 要確認
- */
-function judgeStageKaisu(rows, st, stages) {
-	const kinds = [...new Set(st.map(x => x.kind))];
-	const lim = new Map(kinds.map(k => [k, st.filter(x => x.kind === k).reduce((a, x) => Math.min(a, x.limit), Infinity)]));
-	const sure = new Map(kinds.map(k => [k, 0]));
-	let both = 0;
-	rows.forEach(r => {
-		const sg = stages.get(r)?.stage;
-		if (sg && sure.has(sg)) sure.set(sg, sure.get(sg) + 1); else both++;
-	});
-	const allOK = kinds.every(k => sure.get(k) + both <= lim.get(k));
-	const anyOK = kinds.every(k => sure.get(k) <= lim.get(k)) && both <= kinds.reduce((a, k) => a + (lim.get(k) - sure.get(k)), 0);
-	const status = allOK ? 'OK' : anyOK ? '要確認' : 'NG';
-	// 段階ごとの判定(その段階の行の判定): 確定した回数で超える → NG、決まらない行を合わせると超えうる → 要確認
-	const byKind = new Map(kinds.map(k => [k, sure.get(k) > lim.get(k) ? 'NG' : sure.get(k) + both > lim.get(k) ? '要確認' : 'OK']));
-	const facts = kinds.map(k => {
-		const x = st.find(y => y.kind === k);
-		const n = sure.get(k), L = lim.get(k);
-		const level = n > L ? 'NG' : n + both > L ? '要確認' : 'OK';
-		return { level, text: `本剤の使用回数(${x.label})は${x.text}: 使用回数${n}回${both ? `+可能性${both}回` : ''}` };
-	});
-	// 段階ごとには超えていないが、決まらない行を合わせると全段階の上限の合計を超える
-	if (status === 'NG' && !facts.some(f => f.level === 'NG')) {
-		const sum = kinds.reduce((a, k) => a + lim.get(k), 0);
-		facts.push({ level: 'NG', text: `本剤の使用回数(段階の合計)は${sum}回以内: 使用回数${rows.length}回` });
-	}
-	// 行ごとの判定: 段階の決まった行はその段階の判定、決まらない行は登録全体の判定
-	const rowStatus = (r) => { const sg = stages.get(r)?.stage; return byKind.has(sg) ? byKind.get(sg) : status; };
-	return { status, facts, byKind, rowStatus };
-}
-
-/** 生育ステージの表に出すステージ(計画の薬剤が必要とするものだけ)。戻り値 [{ def, why: [理由の文] }] */
+/** 生育ステージの表に出すステージ(計画の薬剤が必要とするものだけ)。戻り値 [{ def, why: [理由の文] }](判定は pestplan.js の neededStagesOf) */
 function neededStages(rows) {
-	const out = [];
-	const split = [...new Set(rows.filter(r => (parseStageKaisu(r.cells[7]?.textContent) || []).map(x => x.kind).filter((k, i, a) => a.indexOf(k) === i).length > 1)
-		.map(r => r.cells[4]?.textContent.trim() || ''))].filter(Boolean);
-	// 成分回数の内訳枠・使用回数が出来事を基準にしている薬剤: 出来事 → 薬剤名
-	const evDrugs = new Map();
-	rows.forEach(r => {
-		const t = r.cells[4]?.textContent.trim() || '';
-		[r.cells[12]?.innerHTML || '', r.cells[7]?.textContent || ''].join(' ').split('<br>').forEach(x => UsageLimit.eventsIn(x).forEach(ev => {
-			if (!evDrugs.has(ev)) evDrugs.set(ev, new Set());
-			evDrugs.get(ev).add(t);
-		}));
-	});
-	STAGE_DEFS.forEach(def => {
-		const why = [];
-		if (def.event && evDrugs.has(def.key)) why.push(`時期別の使用回数: ${[...evDrugs.get(def.key)].filter(Boolean).join('、')}`);
-		if (def.key === '定植' && split.length) why.push(`段階別使用回数: ${split.join('、')}`);
-		if (def.key === '収穫開始' && getHarvestSetting().enabled) why.push('収穫前日数の判定');
-		if (why.length) out.push({ def, why });
-	});
-	return out;
+	return neededStagesOf(rows.map(r => ({
+		tsusho: r.cells[4]?.textContent.trim() || '',
+		kaisu: r.cells[7]?.textContent || '',
+		seibunkaisu: r.cells[12]?.innerHTML || '',
+	})), { harvestEnabled: getHarvestSetting().enabled });
 }
 /** 生育ステージの表を作り直す。必要なステージが無ければ欄ごと隠す(入力済みの値は消さない) */
 function renderStageTable() {
@@ -3412,46 +3300,7 @@ function onHarvestSettingChange() {
 	updateRowNumbers();
 }
 
-/**
- * 使用時期の文字列から収穫前日数の規定を読む。戻り値 { base, min, max, text } または null(規定なし)
- *   base: '収穫開始'(収穫開始の前だけに効く) / '収穫'(摘採・採草・掘取り・出荷も同じ扱い)
- *   min : 散布から収穫まで最低限あける日数(前日まで=1)。max: 幅のある規定(「収穫予定7～30日前」)の上限。無ければ null
- *   text: 規定の文言(理由の表示用)
- */
-function phiRuleOf(jiki) {
-	const s = String(jiki || '').normalize('NFKC').replace(/\s+/g, '').replace(/[~〜～]/g, '~');
-	const BASE = '(収穫開始|収穫|摘採|採草|出荷|(?:種芋)?掘取り?|刈取り?)';
-	const baseOf = (b) => (/収穫開始/.test(b) ? '収穫開始' : '収穫');
-	let m;
-	// 「収穫前日まで」「収穫開始前日まで」「果実肥大期～収穫前日」
-	if ((m = s.match(new RegExp(BASE + '(?:予定日?)?の?前日(?:まで)?')))) return { base: baseOf(m[1]), min: 1, max: null, text: m[0] };
-	// 「収穫当日まで」
-	if ((m = s.match(new RegExp(BASE + '(?:予定日?)?の?当日まで')))) return { base: baseOf(m[1]), min: 0, max: null, text: m[0] };
-	// 「収穫前50～30日」(N～M日前の言い換え)
-	if ((m = s.match(new RegExp(BASE + '前(\\d+)~(\\d+)日')))) {
-		const a = Number(m[2]), b = Number(m[3]);
-		return { base: baseOf(m[1]), min: Math.min(a, b), max: Math.max(a, b), text: m[0] };
-	}
-	// 「収穫7日前まで」「収穫予定7～30日前」「収穫開始予定日の14日前まで」「収穫開始予定日の25日～7日前」
-	if ((m = s.match(new RegExp(BASE + '(?:予定日?|期)?の?(\\d+)日?(?:~(\\d+))?日前(まで)?')))) {
-		const a = Number(m[2]), b = m[3] ? Number(m[3]) : null;
-		// 「まで」の付かない範囲(「収穫予定7～30日前」)は、早すぎてもいけない幅として上限を持つ
-		const max = b != null && !m[4] ? Math.max(a, b) : null;
-		return { base: baseOf(m[1]), min: b != null ? Math.min(a, b) : a, max, text: m[0] };
-	}
-	// 「収穫期の3週間前」「収穫2～4週間前」
-	if ((m = s.match(new RegExp(BASE + '(?:予定日?|期)?の?(\\d+)(?:週間)?(?:~(\\d+))?週間前(まで)?')))) {
-		const a = Number(m[2]) * 7, b = m[3] ? Number(m[3]) * 7 : null;
-		return { base: baseOf(m[1]), min: b != null ? Math.min(a, b) : a, max: b != null && !m[4] ? Math.max(a, b) : null, text: m[0] };
-	}
-	return null;
-}
-
-// 使用方法の比較キー(混植のほかの作物の登録を、同じ使用方法のものに限るため)。散布の仲間は「散布」にそろえる(registrationKeyOf と同じ)
-function phiMethodKey(hoho) {
-	const h = String(hoho || '').normalize('NFKC').replace(/\s+/g, '');
-	return /^(?:散布|空中散布|航空散布|無人(?:ヘリコプター|ヘリ|航空機)(?:による|で)?散布|ドローン(?:による|で)?散布)$/.test(h) ? '散布' : h;
-}
+// 使用時期の文字列から収穫前日数の規定を読む処理(PhiJudge.ruleOf)と、使用方法の比較キー(PhiJudge.methodKey)は pestplan.js にある
 // 混植のほかの作物の登録(薬剤名 + 作物条件ごとにデータベースから1回だけ引く)
 const phiOtherRegCache = new Map();   // key → [{ sakumotsu, jiki, hoho }]
 function phiOtherRegistrations(tsusho) {
@@ -3471,172 +3320,37 @@ function phiOtherRegistrations(tsusho) {
 }
 /**
  * 計画の行に効く収穫前日数の規定。行自身の登録の規定と、混植(作物を複数選択)のときは同じ薬剤・同じ使用方法の、ほかの作物の登録の規定のうち、
- * 最低限あける日数(min)が最も長いもの。戻り値 { base, min, max, text, crop(ほかの作物の登録から採った場合の作物名) } または null
+ * 最低限あける日数(min)が最も長いもの(PhiJudge.pickRule)。戻り値 { base, min, max, text, crop(ほかの作物の登録から採った場合の作物名) } または null
  */
 function phiRuleOfRow(row) {
-	const own = phiRuleOf(row.cells[6]?.textContent);
-	let best = own ? { ...own, crop: '' } : null;
 	const crops = (typeof checkedCrops !== 'undefined' && Array.isArray(checkedCrops)) ? checkedCrops : [];
+	let others = [];
 	if (crops.length > 1) {
 		const tsusho = row.cells[4]?.textContent.trim() || '';
 		const myCrop = (row.cells[3]?.textContent || '').normalize('NFKC').replace(/\s+/g, '');
-		const myMethod = phiMethodKey(row.cells[10]?.textContent);
-		phiOtherRegistrations(tsusho).forEach((r) => {
-			if (r.sakumotsu.normalize('NFKC').replace(/\s+/g, '') === myCrop) return;   // 行自身の作物の登録は上で見ている
-			if (phiMethodKey(r.hoho) !== myMethod) return;                             // 使用方法の違う登録は対象外
-			const x = phiRuleOf(r.jiki);
-			if (x && (!best || x.min > best.min)) best = { ...x, crop: r.sakumotsu };
-		});
+		others = phiOtherRegistrations(tsusho).filter(r => r.sakumotsu.normalize('NFKC').replace(/\s+/g, '') !== myCrop);   // 行自身の作物の登録は除く
 	}
-	return best;
+	return PhiJudge.pickRule(row.cells[6]?.textContent, row.cells[10]?.textContent, others);
 }
 
-// 月旬 → その年の通算日の幅 [始め, 終わり](平年。閏年は記録モードの日付だけで扱う)
-const PHI_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-function phiDoyRange(month, period) {
-	const m = Number(month);
-	if (!(m >= 1 && m <= 12) || !/^[上中下]旬$/.test(period || '')) return null;
-	const before = PHI_MONTH_DAYS.slice(0, m - 1).reduce((x, y) => x + y, 0);
-	const [a, b] = period === '上旬' ? [1, 10] : period === '中旬' ? [11, 20] : [21, PHI_MONTH_DAYS[m - 1]];
-	return [before + a, before + b];
+// 防除時期・収穫開始時期の通し日数への換算(PhiJudge.timeline)と収穫前日数の判定(PhiJudge.judge)は pestplan.js にある
+// (防除記録 mob-pa-rec.html と共有。判定の文言だけが画面ごとに違う: PhiJudge の ctx.messages)。
+// ここでは防除計画の表の行(tr)から、防除時期の文字列と収穫前日数の規定を渡す
+function phiContext() {
+	return { recordMode: isRecordMode, timingOf: (row) => getTimingText(row.cells[2]) || '' };
 }
-/**
- * 計画の行の散布時期と、基準の時期(収穫開始・定植・開花などの生育ステージ)を、同じ通し日数の幅にそろえる。
- * 時期は getTimingText で読む(計画モードの月・旬の選択も、記録モードのラベルも「9月下旬」「2026-09-25」の文字で取れる)。
- * 作期の考え方: 計画表の1行目(防除時期の入った最初の行)を、その作の最初の防除(カウント開始日)とする。ほかの行は並び順に関係なく、
- * すべて今作の防除とみなす。月旬は、1行目の時期から始まる1年間のどこか(月が1行目より前でも翌年とはせず、同じ作期の後半)として数え、
- * 年をまたぐ分は1行目の時期からの日数で自然に配慮する。基準の時期の月旬も、1行目の時期以降で最初に来るその月旬とする。
- * 記録モードで日付の行が1つでもあれば、日付のとおりの通し日数で数える(1行目の日付より前の日付は入力の誤り beforeAnchor)。
- * 日付の無い行・基準の時期は、月旬(計画モードで入れた時期)を1行目以降で最初に来るその旬として数える(記録の途中の計画にも使えるように)。
- * 記録モードでも日付の行が無ければ、月旬だけで数える(計画モードと同じ)。基準の時期は、記録モードで日付があれば日付、無ければ月旬
- * (計画モードで日付しか無いときは、その日付の月旬)。
- * 戻り値 { spray: Map(行 → { r: [始め, 終わり] | null, label, beforeAnchor }), harvest(基準の時期): [始め, 終わり] | null, harvestLabel,
- *          anchorLabel(カウント開始日の表示), anchorAt(カウント開始の通し日数。月旬だけのときは 0), harvestBeforeAnchor(基準の時期がカウント開始日より前) }
- */
+/** 計画の行の散布時期と、基準の時期(収穫開始・定植・開花などの生育ステージ)を、同じ通し日数の幅にそろえる(PhiJudge.timeline) */
 function phiTimeline(rows, h) {
-	const spray = new Map();
-	const isDate = (t) => /^\d{4}-\d{2}-\d{2}$/.test(t || '');
-	const dayOf = (t) => { const [y, mo, d] = t.split('-').map(Number); return Date.UTC(y, mo - 1, d) / 86400000; };
-	const parsed = rows.map((row) => {
-		const [timing, month, period] = parseTiming(getTimingText(row.cells[2]) || '');
-		return { row, timing, month, period, date: isDate(timing), dr: phiDoyRange(month, period) };
-	});
-	const absMode = isRecordMode && parsed.some(p => p.date);   // 記録モードで日付の行がある: 日付どおりの通し日数
-	// 基準の時期の月旬(計画モードで日付しか無いときは、その日付の月旬)
-	let hMonth = h.month, hPeriod = h.period;
-	if ((!hMonth || !hPeriod) && isDate(h.date)) [, hMonth, hPeriod] = parseTiming(h.date);
-	const first = parsed.find(p => p.date || p.dr);   // 1行目(カウント開始)
-	let anchor = null, anchorLabel = '', harvest = null, harvestBeforeAnchor = false;
-	let harvestLabel = isRecordMode && isDate(h.date) ? h.date : (hMonth && hPeriod ? `${Number(hMonth)}月${hPeriod}` : '');
-	if (absMode) {
-		// 月旬 → y年のその旬の通し日数の幅
-		const at = (y, month, period) => {
-			const s0 = Date.UTC(y, Number(month) - 1, 1) / 86400000;
-			const last = new Date(Date.UTC(y, Number(month), 0)).getUTCDate();
-			const [a, b] = period === '上旬' ? [1, 10] : period === '中旬' ? [11, 20] : [21, last];
-			return [s0 + a - 1, s0 + b - 1];
-		};
-		const firstDated = parsed.find(p => p.date);
-		const baseYear = Number(firstDated.timing.slice(0, 4));
-		if (first.date) anchor = dayOf(first.timing);
-		else {
-			// 1行目が月旬だけ: 最初の日付以前で最も近いその旬
-			let r = at(baseYear, first.month, first.period);
-			if (r[0] > dayOf(firstDated.timing)) r = at(baseYear - 1, first.month, first.period);
-			anchor = r[0];
-		}
-		anchorLabel = first.date ? first.timing : `${Number(first.month)}月${first.period}`;
-		const ayear = new Date(anchor * 86400000).getUTCFullYear();
-		// 月旬 → カウント開始以降で最初に来るその旬
-		const after = (month, period) => { let r = at(ayear, month, period); if (r[1] < anchor) r = at(ayear + 1, month, period); return r; };
-		parsed.forEach((p) => {
-			if (p.date) { const t = dayOf(p.timing); spray.set(p.row, { r: [t, t], label: p.timing, beforeAnchor: t < anchor }); }
-			else if (p.dr) spray.set(p.row, { r: after(p.month, p.period), label: `${Number(p.month)}月${p.period}`, beforeAnchor: false });
-			else spray.set(p.row, { r: null, label: '', beforeAnchor: false });
-		});
-		if (isRecordMode && isDate(h.date)) { const t = dayOf(h.date); harvest = [t, t]; harvestBeforeAnchor = t < anchor; }
-		else if (phiDoyRange(hMonth, hPeriod)) harvest = after(hMonth, hPeriod);
-		return { spray, harvest, harvestLabel, anchorLabel, anchorAt: anchor, harvestBeforeAnchor };
-	}
-	// 月旬だけ(計画モード、または記録モードで日付の行が無い): 1行目の旬の初日を起点(0)にした日数
-	if (first) { anchor = first.dr ? first.dr[0] : null; anchorLabel = first.dr ? `${Number(first.month)}月${first.period}` : ''; }
-	// 月旬 → 作期の起点(1行目)からの日数(起点より前の月旬は、同じ作期の後半として1年分を足して数える)
-	const place = (dr) => {
-		const off = ((dr[0] - anchor) % 365 + 365) % 365;
-		return [off, off + (dr[1] - dr[0])];
-	};
-	parsed.forEach((p) => spray.set(p.row, {
-		r: anchor !== null && p.dr ? place(p.dr) : null,
-		label: p.dr ? `${Number(p.month)}月${p.period}` : '',
-		beforeAnchor: false,
-	}));
-	const hd = phiDoyRange(hMonth, hPeriod);
-	if (hd && anchor !== null) harvest = place(hd);
-	return { spray, harvest, harvestLabel, anchorLabel, anchorAt: 0, harvestBeforeAnchor };
+	return PhiJudge.timeline(rows, h, phiContext());
 }
-
 /**
- * 計画の行ごとの収穫前日数の判定。戻り値 Map(行 → { level: 'OK'|'△'|'NG'|'?', head, text, strong, dateError })。
- *   head: 判定記号のすぐ横に出す、利用者への行動を促す文(「出荷実績との突合が必要」「日付を確認してください」)。
- *   text: 理由(判定を含まない事実の文。判定の下の行に出す)。strong: 判定の行を×と同じ強さで強調する
- * 「収穫前日数を判定する」にチェックが無ければ空(判定しない)。
- *   ○: 収穫前日数を満たす、収穫前日数の規定が無い、収穫中(収穫開始以降)の散布で収穫前日数が前日まで(1日以下)
- *   △: 根拠不足(収穫開始時期・防除時期が未設定、月旬の幅のために満たすか決められない)、
- *      記録モードで、収穫中の散布に収穫前日数が前日までより長い薬剤を使った(「△ 出荷実績との突合が必要」。×と同じ強調)
- *   ×: どう数えても日数が足りない(幅のある規定では早すぎる)、計画モードで、収穫中の散布に収穫前日数が前日までより長い薬剤を使う、
- *      収穫開始N日前までの規定の薬剤を収穫開始以降に使う、
- *   ?: 記録モードで、防除日・収穫開始日がカウント開始日(1行目の防除日)より前(入力の誤り。「？ 日付を確認してください」。
- *      dateError=true の行は、防除計画の防除時期のセルにも警告の枠を付ける)
+ * 計画の行ごとの収穫前日数の判定。戻り値 Map(行 → { level: 'OK'|'△'|'NG'|'?', head, text, strong, dateError })(PhiJudge.judge)。
+ * 「収穫前日数を判定する」にチェックが無ければ空(判定しない)。文言は PhiJudge の既定(防除計画用: 収穫中の散布は「出荷実績との突合が必要」)
  */
 function judgePhi(rows) {
 	const h = getHarvestSetting();
-	const res = new Map();
-	if (!h.enabled) return res;   // 「収穫前日数を判定する」でなければ判定しない(従来の使用回数の判定だけ)
-	const tl = phiTimeline(rows, h);
-	const harvestSet = !!tl.harvest || (isRecordMode && /^\d{4}-\d{2}-\d{2}$/.test(h.date || '')) || !!phiDoyRange(h.month, h.period) || /^\d{4}-\d{2}-\d{2}$/.test(h.date || '');   // 計画モードで日付だけのときは、その日付の月旬
-	rows.forEach((row) => {
-		const rule = phiRuleOfRow(row);
-		const sp = tl.spray.get(row);
-		const words = rule ? rule.text + (rule.crop ? `(${rule.crop}の登録)` : '') : '';
-		// 記録モード: カウント開始日(1行目の防除日)より前の日付は入力の誤り。日付の修正を促す
-		if (sp && sp.beforeAnchor) {
-			res.set(row, { level: '?', head: '日付を確認してください', strong: true, dateError: true, text: `防除日${sp.label}がカウント開始日(1行目の防除日${tl.anchorLabel})より前` });
-			return;
-		}
-		if (tl.harvestBeforeAnchor) {
-			res.set(row, { level: '?', head: '日付を確認してください', strong: true, text: `収穫開始日${tl.harvestLabel}がカウント開始日(1行目の防除日${tl.anchorLabel})より前` });
-			return;
-		}
-		if (!rule) { res.set(row, { level: 'OK', text: '収穫前日数の規定なし' }); return; }
-		// 未設定の理由は入力欄の状態で分ける(収穫開始時期は入力済みでも、防除時期の入った行が1つも無いと収穫開始を時系列に置けない)
-		if (!harvestSet) { res.set(row, { level: '△', text: `${words}: 収穫開始時期が未設定` }); return; }
-		if (!sp || !sp.r || !tl.harvest) { res.set(row, { level: '△', text: `${words}: 防除時期が未設定` }); return; }
-		const [s0, s1] = sp.r, [h0, h1] = tl.harvest;
-		const after = s0 >= h1;         // 散布は確実に収穫開始以降(収穫中の散布)
-		const mayAfter = s1 >= h0;      // 散布が収穫開始以降の可能性がある
-		const minGap = h0 - s1, maxGap = h1 - s0;   // 散布から収穫開始までの日数の幅(判定にはこの値を使う)
-		// 表示: 同じ旬などで幅が収穫開始をまたぐときも、実務上の間隔として 0 日から表す(マイナスの日数は出さない)
-		const shownMin = Math.max(0, minGap);
-		const gapText = `散布${sp.label}→収穫開始${tl.harvestLabel} 間隔${shownMin === maxGap ? maxGap : `${shownMin}～${maxGap}`}日`;
-		const dayBefore = rule.base !== '収穫開始' && rule.min <= 1 && rule.max == null;   // 収穫前日数が前日まで(1日以下)
-		if (after) {
-			// 収穫中の散布: 前日までの薬剤は○。収穫開始N日前までの規定は収穫開始以降には使えないので×。
-			// それ以外の薬剤は、計画では×、記録では出荷のない期間の散布もありうるので△(出荷実績との突合が必要)
-			const where = `収穫開始(${tl.harvestLabel})以降の散布(散布${sp.label})`;
-			if (dayBefore) { res.set(row, { level: 'OK', text: `${words}: ${where}` }); return; }
-			if (rule.base === '収穫開始' || !isRecordMode) { res.set(row, { level: 'NG', text: `${words}: ${where}` }); return; }
-			res.set(row, { level: '△', head: '出荷実績との突合が必要', strong: true, text: `${words}: ${where}` });
-			return;
-		}
-		// 同じ旬など収穫開始をまたぐ可能性がある散布でも、前日までの薬剤は○(収穫の前日までに散布できる)
-		if (rule.min <= 1 && rule.max == null) { res.set(row, { level: 'OK', text: `${words}: ${gapText}` }); return; }
-		let level;
-		if (maxGap < rule.min || (rule.max != null && minGap > rule.max)) level = 'NG';
-		else if (!mayAfter && minGap >= rule.min && (rule.max == null || maxGap <= rule.max)) level = 'OK';
-		else level = '△';
-		res.set(row, { level, text: `${words}: ${gapText}` });
-	});
-	return res;
+	if (!h.enabled) return new Map();   // 「収穫前日数を判定する」でなければ判定しない(従来の使用回数の判定だけ)
+	return PhiJudge.judge(rows, h, { ...phiContext(), ruleOf: phiRuleOfRow });
 }
 
 // 判定記号(○・×・△・？)の HTML。フォントによっては記号が太字にならないので、線の太さを決めた図形(CSS マスクの SVG)で描く。
