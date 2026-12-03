@@ -24,6 +24,7 @@ jobs:
           fetch-depth: 0
 
       - name: Restore file timestamps from Git history
+        working-directory: acfinder
         run: |
           git ls-files -z | xargs -0 -n1 -I {} sh -c '
             ts=$(git log -1 --date=format-local:%Y%m%d%H%M.%S --format="%ad" "{}")
@@ -31,6 +32,7 @@ jobs:
           '
 
       - name: Run Build and ZIP Process
+        working-directory: acfinder
         run: |
           set -euo pipefail
 
@@ -81,9 +83,9 @@ jobs:
             exit 1
           fi
 
-          mkdir -p archives
+          mkdir -p ../archives
           ALL_FILES=("${BASEFILES[@]}" "${EXTRA_FILES[@]}")
-          if zip -Dq "archives/$ZIP_FILENAME" "${ALL_FILES[@]}"; then
+          if zip -Dq "../archives/$ZIP_FILENAME" "${ALL_FILES[@]}"; then
             echo "Created ${ZIP_FILENAME}"
           else
             echo "Failed to create ${ZIP_FILENAME}" >&2
@@ -91,6 +93,7 @@ jobs:
           fi
 
       - name: Commit and Push header.js to dev
+        working-directory: acfinder
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
