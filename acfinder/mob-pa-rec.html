@@ -221,6 +221,62 @@ td em {
 	mask: var(--svg-checkmark) no-repeat center;
 	pointer-events: none;
 }
+/* 収穫前日数判定 */
+.phi-check {
+	display: block;
+	margin: 0 0 8px;
+	font-size: 13px;
+	color: var(--text-color-dark);
+	cursor: pointer;
+}
+.phi-check input {
+	width: 18px;
+	height: 18px;
+	vertical-align: middle;
+	margin: 0 6px 0 0;
+}
+.phi-table td { padding: 4px 3px; }
+.phi-table .phi-no, .phi-table .phi-judge { text-align: center; white-space: nowrap; }
+.phi-table .phi-timing { font-size: 12px; white-space: nowrap; }
+.phi-row { cursor: pointer; }
+.phi-row:focus-visible { outline: 2px solid var(--text-color-dark); outline-offset: -2px; }
+.phi-row .rac-arrow { display: inline-block; font-size: 10px; margin-right: 2px; transition: transform 0.15s; }
+.phi-row.open .rac-arrow { transform: rotate(90deg); }
+.phi-detail-row[hidden] { display: none; }
+.phi-detail-row > td { padding: 4px; background-color: var(--bg-color); }
+.phi-detail-row .row-data-table { margin-bottom: 0; }
+.stage-table td:last-child { white-space: nowrap; text-align: center; }
+.stage-table small { display: block; font-size: 11px; line-height: 1.25; color: var(--text-color-muted, #6f6f6f); }
+.stage-table small.stage-prompt, small.stage-pending { color: var(--text-color-warn, red); }
+small.stage-pending { display: block; font-size: 11px; }
+.phi-note {
+	font-size: 12px;
+	margin: 0 0 6px;
+	color: var(--text-color-warn, red);
+}
+.phi-okr { color: var(--text-color-muted, #6f6f6f); }
+.phi-date-error {
+	outline: 2px solid var(--text-color-warn, red);
+	outline-offset: -2px;
+}
+.phi-judge em { font-style: normal; font-weight: bold; color: var(--text-color-warn, red); }
+.phi-reason { display: block; font-size: 12px; line-height: 1.3; margin-top: 2px; white-space: normal; }
+/* 判定記号(○・×・△・？): 線の太さを決めた図形で描く。色は文字色に従う */
+.jm {
+	display: inline-block;
+	width: 1.05em;
+	height: 1.05em;
+	vertical-align: -0.17em;
+	background-color: currentColor;
+	-webkit-mask: var(--jm-svg) center / contain no-repeat;
+	mask: var(--jm-svg) center / contain no-repeat;
+}
+.jm-t { font-size: 0; }
+.jm-ok  { --jm-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3C/svg%3E"); }
+.jm-ng  { --jm-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M5.5 5.5L18.5 18.5M18.5 5.5L5.5 18.5'/%3E%3C/svg%3E"); }
+.jm-tri { --jm-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linejoin='round'%3E%3Cpath d='M12 3.8L21.2 19.8H2.8Z'/%3E%3C/svg%3E"); }
+.jm-q   { --jm-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M8 8.5a4 4 0 1 1 5.6 3.7c-1 .5-1.6 1.3-1.6 2.5v.8'/%3E%3Ccircle cx='12' cy='19.6' r='0.4'/%3E%3C/svg%3E"); }
+
 #recCacheDialog .rec-cache-empty {
 	padding: 20px;
 	text-align: center;
@@ -326,7 +382,8 @@ td em {
 var planCropManager, planChemManager;
 var planList = [];
 var stages = {};
-var harvest = {};
+var harvest = {};     // 防除記録の収穫前日数の設定 { enabled }（防除記録で利用者が選んだ値）
+var harvestPlan = null; // 読み込んだ防除計画の harvest（防除記録では使わず、保存時にそのまま持ち回す）
 var dbUpdateText = '';
 // 読み込んだ、または一度保存したファイルハンドル及びファイル名を保持する変数
 var currentFileName = '';
@@ -340,6 +397,8 @@ var missingPlanIndexes = [];
 // 集計（tsushoLimit）が取得できたか。未取得（SQL失敗・作物未選択など）の場合は全行が missing 扱いに
 // なるため、削除ボタンは有効化しない（誤って全件削除するのを防ぐ）
 var hasTsushoLimitResult = false;
+// 収穫前日数判定: 薬剤の登録（作物・使用時期・方法・回数）のキャッシュ。薬剤リスト（t_planTekiyo）の再作成時に破棄する
+var phiRegCache = new Map();
 
 function initPaRec() {
 	// 薬剤マネージャ初期化
@@ -442,6 +501,7 @@ function onCheckPlanCrop(selectedCrops) {
 
 // 防除記録タブ step.2: 薬剤選択
 async function setupPlanChem(moveThis = true) {
+	phiRegCache.clear(); // t_planTekiyo を作り直すので、混植用の登録キャッシュを破棄
 	const title = document.querySelector('#planHead2');
 	const crops = planCropManager.checkedCrops.map(item => item.sakumotsu);
 	title.innerHTML = crops.join(' & ');
@@ -562,8 +622,8 @@ function convRecToJson() {
 		sakumotsu: makeCropCondition(crops),
 		crops: planCropManager.checkedCrops,
 		titleText: document.getElementById('planHead2').textContent,
-		harvest: harvest,
-		stages: stages,
+		...harvestSaveData(),
+		stages: stagesForSave(),
 		plan: planList
 	};
 
@@ -1031,7 +1091,12 @@ function updateStageDate(obj, key) {
 	// If date is an empty string, it means the user cleared the date input.
 	// Otherwise, update with the selected date.
 	const date = obj.value;
+	if (!stages[key]) stages[key] = { month: '', period: '', date: '' };
 	stages[key].date = date || ''; // Set to empty string if date is falsy
+	// 古い月旬が残って判定に使われないよう、日付に合わせて月・旬も更新する（日付を消したときは月旬も消す）
+	const [, month, period] = PhiJudge.parseTiming(date);
+	stages[key].month = month;
+	stages[key].period = period;
 	setPlanRecord();
 }
 
@@ -1120,8 +1185,17 @@ async function loadPlanFromJson(data) {
 		planCropManager.checkedCrops = data.crops || [];
 		planList = loadedPlan;
 
-		stages = data.stages || {};
-		harvest = data.harvest || {};
+		stages = {};
+		const stageKeys = sharedRoutinesReady() ? STAGE_DEFS.map(d => d.key) : Object.keys(data.stages || {});
+		stageKeys.forEach(key => { if (data.stages && data.stages[key] && typeof data.stages[key] === 'object') stages[key] = { ...data.stages[key] }; });
+		// 防除計画の収穫前日数の設定は判定に使わない（保存時に持ち回すだけ）。収穫開始時期だけは、
+		// 収穫開始時期だけを保存していた旧形式（stages に無い）なら、生育ステージの「収穫開始」に取り込む
+		harvestPlan = data.harvest && typeof data.harvest === 'object' ? data.harvest : null;
+		if (!hasStageValue('収穫開始') && harvestPlan && (harvestPlan.month || harvestPlan.date)) {
+			stages['収穫開始'] = { month: harvestPlan.month || '', period: harvestPlan.period || '', date: harvestPlan.date || '' };
+		}
+		// 防除記録の収穫前日数の判定は、防除記録（harvestRec）で利用者が選んだときだけ有効
+		harvest = { enabled: !!(data.harvestRec && data.harvestRec.enabled) };
 
 		// 作物ツリーのチェック状態を視覚的に復元
 		if (typeof planCropManager.syncCheckState === 'function') {
@@ -1133,7 +1207,8 @@ async function loadPlanFromJson(data) {
 		await setPlanRecord();
 		//saveRecDataToCache();
 		const fileType = currentFileName.includes('防除記録') ? '防除記録' : '防除計画';
-		showToast(fileType + 'を読み込みました。');
+		showToast(fileType + 'を読み込みました。' + (sharedRoutinesReady() ? '' :
+			'（pestplan.js が古い版のため、収穫前日数・段階別使用回数は使えません。pestplan.js を最新版に差し替えてください）'));
 
 		const planSwiper = document.querySelector('.plan-swiper').swiper;
 		// step.3 を開放して移動
@@ -1141,7 +1216,7 @@ async function loadPlanFromJson(data) {
 		planSwiper.slideTo(2); 
 	} catch (err) {
 		console.error(err);
-		showToast('ファイルの読み込みに失敗しました。有効なJSONファイルを選択してください。');
+		showToast('ファイルの読み込みに失敗しました。有効なJSONファイルを選択してください。（' + (err && err.message ? err.message : err) + '）');
 		currentFileHandle = null;
 		currentFileName = '';
 	}
@@ -1160,7 +1235,7 @@ function makeTimingCell(month, period, date, onchange, idPrefix, idSuffix) {
 	const isDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date);
 	// Display YY-MM-DD format, but keep full date in input value and data-fulldate
 	//const displayVal = isDate ? formatToYYMMDD(date) : periodStr || '';
-	const displayVal = isDate ? date : periodStr || '';
+	const displayVal = isDate ? date : (periodStr || '日付選択'); // 未設定でもタップできるよう表示文字を出す
 	//const defaultDate = getTimingPickerDefault(date, periodStr);
 	const uniqueId = idPrefix + Math.random().toString(36).substring(2, 7) + '_' + Date.now() + '_' + idSuffix;
 	const key = typeof idSuffix === 'string' ? `'${idSuffix}'` : idSuffix;
@@ -1187,6 +1262,9 @@ async function setPlanRecord() {
 		saveRecDataToCache();
 	} else {
 		discardRecCache(); // 計画が空になったので復元候補も破棄する
+		harvest = {}; // 収穫前日数判定・生育ステージもデスクトップ版と同様に初期化する
+		harvestPlan = null;
+		stages = {};
 		updateRowDeleteButton(); // 表が無いので削除ボタンも無効化する
 		const planSwiper = document.querySelector('.plan-swiper').swiper;
 		//planSwiper.maxReachedStep = 1; // Step 2 まで解放
@@ -1199,6 +1277,37 @@ async function setPlanRecord() {
 	try {
 		// 選択された薬剤の成分を集計
 		const showTiming = planList.length > 0; // planListに項目があれば常に防除時期列を表示
+
+		// 収穫前日数の判定（行ごと。防除記録でチェックされているときだけ）
+		let phiByRow = new Map();
+		try {
+			phiByRow = judgePhi(planList);
+		} catch (e) {
+			console.error('収穫前日数の判定に失敗しました:', e);
+		}
+
+		// 生育ステージ: 薬剤が必要とするステージ（段階別使用回数の定植、時期別の使用回数の出来事、収穫前日数の収穫開始）と、
+		// 防除時期との前後から決まる、段階別使用回数の行の段階・出来事の前後（防除計画 pestplan.html と同じ判定: pestplan.js）
+		let stageNeeds = [];
+		let rowStages = new Map();   // chem → { stage: 'NURSERY'|'FIELD'|'BOTH', st }（段階別使用回数の行だけ）
+		let rowEvents = new Map();   // chem → Map(出来事 → 'before'|'at'|'after')
+		if (sharedRoutinesReady()) {
+			try {
+				const stageCtx = {
+					...phiTimelineContext(planList),
+					stageValue: stageValueOf,
+					hasStage: hasStageValue,
+					kaisuOf: chem => chem.kaisu,
+				};
+				stageCtx.timeline = (items, h) => PhiJudge.timeline(items, h, stageCtx);
+				stageNeeds = neededStagesOf(planList.map(chem => ({ tsusho: chem.yakuzai, kaisu: chem.kaisu, seibunkaisu: chem.seibunkaisu })),
+					{ harvestEnabled: !!harvest.enabled });
+				rowStages = rowStagesOf(planList, stageCtx);
+				rowEvents = rowEventsOf(planList, stageCtx);
+			} catch (e) {
+				console.error('生育ステージの判定に失敗しました:', e);   // 判定できなくても、使用回数の集計までは表示する
+			}
+		}
 		
 		const tsushoCounts = {};
 		planList.forEach(item => {
@@ -1275,7 +1384,9 @@ async function setPlanRecord() {
 			const isFirst = i === 0;
 			const isLast = i === planList.length - 1;
 			const { yakuzai, jiki, hoho, kaisu } = chem;
-			const timingCell = showTiming ? makeTimingCell(chem.timingMonth, chem.timingPeriod, chem.timing, 'updatePlanDate', 'mob_plan_date_', i) : '';
+			let timingCell = showTiming ? makeTimingCell(chem.timingMonth, chem.timingPeriod, chem.timing, 'updatePlanDate', 'mob_plan_date_', i) : '';
+			// カウント開始日（1行目の防除日）より前の日付は入力の誤りなので、防除時期のセルに警告枠を付ける
+			if (timingCell && phiByRow.get(chem)?.dateError) timingCell = timingCell.replace('<td>', '<td class="phi-date-error">');
 
 			// 現在の農薬登録情報で登録が見つからない薬剤（.missing-row と同じ条件でインデックスを収集）
 			const keyTsusho = JSON.stringify([yakuzai, jiki, hoho, kaisu]);
@@ -1293,17 +1404,15 @@ async function setPlanRecord() {
 		});
 		html += '</tbody></table>';
 
-		//const stageKeys = Object.keys(stages).filter(item => item !== '収穫開始');
-		const stageKeys = Object.keys(stages);
-		if (stageKeys.length > 0) {
-			html += '<h3>生育ステージ</h3><table class="std-data-table"><thead><tr><th>ステージ</th><th>時期<th></tr></thead><tbody>';
-			stageKeys.forEach((key, i) => {
-				const { month, period, date } = stages[key];
-				const timingCell = makeTimingCell(month, period, date, 'updateStageDate', 'mob_stage_date_', key);
-				html += `<tr class="${i % 2 === 0 ? '' : 'even-row'}"><td>${key}</td>${timingCell}</tr>`;
-			});
-			html += '</dbody></table>';
+		// 使用予定薬剤表の直下: 収穫前日数を判定するチェックボックス。その下に、必要な生育ステージの入力表（収穫開始は
+		// チェックしたときに加わる）と、チェックしたときは収穫前日数の判定表
+		if (sharedRoutinesReady()) {
+			html += `<label class="phi-check" title="チェックすると生育ステージに収穫開始時期を設定でき、収穫前日数を判定します">` +
+				`<input type="checkbox" id="checkHarvestJudge" ${harvest.enabled ? 'checked' : ''} onchange="onHarvestJudgeChange(this.checked)">` +
+				`収穫前日数を判定する（要 収穫開始時期設定）</label>`;
 		}
+		html += buildStageHtml(stageNeeds, rowStages);
+		html += buildHarvestHtml(planList, phiByRow);
 
 		const yakuzaiCounts = new Map();
 		const yakuzaiUses = [];
@@ -1347,28 +1456,6 @@ async function setPlanRecord() {
 				return null;
 			}
 		};
-		const timingPosition = chem => {
-			const timingText = String(chem.timing || '');
-			const date = timingText.match(/^\d{4}-(\d{2})-(\d{2})$/);
-			const month = Number(chem.timingMonth || date?.[1] || timingText.match(/(\d{1,2})月/)?.[1] || 0);
-			const day = date ? Number(date[2]) : 0;
-			const period = chem.timingPeriod || (day ? day <= 10 ? '上旬' : day <= 20 ? '中旬' : '下旬' : '')
-				|| timingText.match(/(上旬|中旬|下旬)/)?.[1] || '';
-			if (!month || !period) return null;
-			return month * 3 + ({ 上旬: 0, 中旬: 1, 下旬: 2 }[period] ?? 0);
-		};
-		const stageOf = chem => {
-			const transplant = stages['定植'];
-			if (!transplant) return undefined;
-			const timing = timingPosition(chem);
-			const stageMonth = Number(transplant.month || String(transplant.date || '').slice(5, 7));
-			const stagePeriod = transplant.period || (transplant.date ? (() => {
-				const day = Number(transplant.date.slice(8, 10));
-				return day <= 10 ? '上旬' : day <= 20 ? '中旬' : '下旬';
-			})() : '');
-			if (timing == null || !stageMonth || !stagePeriod) return 'BOTH';
-			return timing < stageMonth * 3 + ({ 上旬: 0, 中旬: 1, 下旬: 2 }[stagePeriod] ?? 0) ? 'NURSERY' : 'FIELD';
-		};
 		const stageLimitOf = (kaisu, stage) => {
 			if (stage !== 'NURSERY' && stage !== 'FIELD') return kaisu;
 			const target = stage === 'NURSERY' ? /苗床|育苗/ : /本圃|本田/;
@@ -1381,7 +1468,7 @@ async function setPlanRecord() {
 			const keyTsusho = JSON.stringify([yakuzai, jiki, hoho, kaisu]);
 			const dataLimit = tsushoLimit.get(keyTsusho);
 			if (!dataLimit) return;
-			const stage = stageOf(chem);
+			const stage = rowStages.get(chem)?.stage;   // 段階別使用回数の行だけ（定植の時期・防除時期で決める）
 			const displayLimit = stageLimitOf(kaisu, stage);
 			const limitMatch = String(displayLimit || '').match(/(?:^|:)\s*(\d+)/);
 			const drugLimit = limitMatch ? Number(limitMatch[1]) : dataLimit.limit;
@@ -1421,6 +1508,7 @@ async function setPlanRecord() {
 					zaikei: chem.zaikei || zaikeiOf(yakuzai),
 					seibunkaisu,
 					stage,
+					eventDates: rowEvents.get(chem),   // 生育ステージの出来事（開花・出穂など）の時期に対する防除時期の前後
 					ref: chem
 				};
 				dataSeibun.uses.push(usageItem);
@@ -1523,8 +1611,28 @@ async function setPlanRecord() {
 			data.breakdowns = [...breakdowns].map(([label, result]) => ({ label, ...result }));
 		});
 
+		// 段階別使用回数の登録（使用回数「苗床:4回以内 本圃:3回以内」）: 登録（薬剤・使用回数・使用時期・使用方法）ごとに、
+		// 段階ごとの使用回数を判定する（pestplan.js の judgeStageKaisu）。段階の決まらない行は、定植の時期を入れると確定する
+		const stageOwn = new Map();   // chem → 'OK' | '要確認' | 'NG'
+		{
+			const byRegistration = new Map();
+			rowStages.forEach((info, chem) => {
+				const key = [chem.yakuzai, String(chem.kaisu || '').normalize('NFKC').replace(/\s+/g, ''), chem.jiki, UsageLimit.methodKey(chem.hoho)].join('\u0001');
+				if (!byRegistration.has(key)) byRegistration.set(key, { st: info.st, chems: [] });
+				byRegistration.get(key).chems.push(chem);
+			});
+			byRegistration.forEach(group => {
+				const judged = judgeStageKaisu(group.chems, group.st, rowStages);
+				group.chems.forEach(chem => stageOwn.set(chem, judged.rowStatus(chem)));
+			});
+		}
+
 		yakuzaiCounts.forEach(data => {
-			data.exceeded = data.count > data.limit || data.refs.some(ref => ingredientOverLimitRefs.has(ref));
+			// 段階別使用回数の行だけの組は、段階ごとの判定。それ以外は使用回数が上限を超えたか
+			const staged = data.refs.length > 0 && data.refs.every(ref => stageOwn.has(ref));
+			const countOver = staged ? data.refs.some(ref => stageOwn.get(ref) === 'NG') : data.count > data.limit;
+			data.pending = staged && data.refs.some(ref => stageOwn.get(ref) === '要確認');   // 段階が決まらず、どの段階に振るかで判定が変わる
+			data.exceeded = countOver || data.refs.some(ref => ingredientOverLimitRefs.has(ref));
 		});
 
 		const sortedYakuzaiRows = Array.from(yakuzaiCounts.values())
@@ -1536,7 +1644,8 @@ async function setPlanRecord() {
 				if (i % 2 === 1) classList.push('even-row');
 				const count = o.exceeded ? `<em>${o.count}</em>` : o.count;
 				const timings = o.timings.map(timing => `<small>${timing}</small>`).join('<br>');
-				return `<tr class="${classList.join(' ')}"><td>${o.tsusho}<br>${timings}</td><td>${count}</td><td>${o.kaisu}</td></tr>`;
+				const limit = o.pending ? `${o.kaisu}<br><small class="stage-pending">段階未確定</small>` : o.kaisu;
+				return `<tr class="${classList.join(' ')}"><td>${o.tsusho}<br>${timings}</td><td>${count}</td><td>${limit}</td></tr>`;
 			})
 			.join('');
 
@@ -1576,7 +1685,7 @@ async function setPlanRecord() {
 				const { name, count, rem, keito, seibun, tsusho } = data;
 				const esc = escapeRecCacheHtml;
 				const remHtml = rem ? `<small>　${esc(rem)}</small>` : '';
-				html += `<tr class="rac-count-row" tabindex="0" role="button" aria-expanded="false" aria-controls="racDetail${i}" title="タップして詳細を表示">` +
+				html += `<tr class="rac-count-row${i % 2 === 1 ? ' even-row' : ''}" tabindex="0" role="button" aria-expanded="false" aria-controls="racDetail${i}" title="タップして詳細を表示">` +
 						`<td class="rac-toggle"><span class="rac-arrow" aria-hidden="true">▶</span></td>` +
 						`<td><b>${esc(name)}</b></td>` +
 						`<td>${count}回${remHtml}</td>` +
@@ -1596,6 +1705,7 @@ async function setPlanRecord() {
 
 		div.innerHTML = html;
 		wrapper.appendChild(div);
+		setupHarvestTable(div);
 		const racTable = div.querySelector('#racCountTable');
 		if (racTable) {
 			const racToggleAll = div.querySelector('#racToggleAll');
@@ -1725,6 +1835,224 @@ function buildSeibunDetailHtml(rows) {
 			`<tr class="even-row"><th>RAC</th><td>${escapeHtml(data.rac)}${data.keito ? ' / ' + escapeHtml(data.keito) : ''}${data.rem ? '<br><small>' + escapeHtml(data.rem) + '</small>' : ''}</td></tr>` +
 			`</tbody></table>`;
 	}).join('');
+}
+
+// ============================================================ 収穫前日数の判定
+// 判定のルーチンは pestplan.js の PhiJudge（防除計画 pestplan.html と共有）。ここは防除記録の項目（planList の chem）を渡す部分と、
+// 防除記録だけの文言（収穫開始以降に、前日までより長い薬剤を使ったときは、散布日と収穫前日数から「次の収穫は○月○日以降」）。
+//   ・計画の1行目（防除時期の入った最初の行）をカウント開始日とし、収穫開始時期は生育ステージの「収穫開始」を使う
+//   ・防除時期に日付の行が1つでもあれば記録（日付どおり）、なければ月旬の幅で判定する
+//   ・○: 満たす/規定なし  △: 根拠不足・次に収穫できる日の案内  ×: 日数が足りない  ？: 日付の誤り
+// 収穫前日数の結果は専用の表にだけ出す（薬剤別使用回数の判定には入れない）
+
+// 収穫前日数・段階別使用回数の共有ルーチン（pestplan.js の PhiJudge・STAGE_DEFS など）が使えるか。
+// pestplan.js が古い版のままでも .json は読めるように、無いときは収穫前日数・段階別使用回数の機能だけを使わない
+function sharedRoutinesReady() {
+	return typeof PhiJudge !== 'undefined' && typeof STAGE_DEFS !== 'undefined' && typeof neededStagesOf === 'function' &&
+		typeof rowStagesOf === 'function' && typeof rowEventsOf === 'function' && typeof judgeStageKaisu === 'function';
+}
+function isDateText(t) { return /^\d{4}-\d{2}-\d{2}$/.test(t || ''); }
+
+// chem の防除時期の文字列（日付があれば日付、なければ「6月上旬」。未設定は ''）
+function phiTimingText(c) {
+	const t = String(c.timing || '');
+	if (isDateText(t)) return t;
+	return (c.timingMonth && c.timingPeriod) ? `${c.timingMonth}月${c.timingPeriod}` : '';
+}
+
+// 生育ステージの時期 { month, period, date }（未入力は ''）
+function stageValueOf(key) {
+	const v = stages[key] || {};
+	return { month: v.month || '', period: v.period || '', date: v.date || '' };
+}
+function hasStageValue(key) {
+	const v = stageValueOf(key);
+	return !!(v.month || v.period || v.date);
+}
+// .json に保存する生育ステージ（時期の入ったものだけ。防除計画 pestplan.html の getStageSettings と同じ形）
+function stagesForSave() {
+	const o = {};
+	const keys = sharedRoutinesReady() ? STAGE_DEFS.map(d => d.key) : Object.keys(stages);   // 共有ルーチンが無いときは持っているステージをそのまま保存
+	keys.forEach(key => { if (hasStageValue(key)) o[key] = stageValueOf(key); });
+	return o;
+}
+
+// 防除記録の収穫前日数の設定 { enabled, month, period, date }。収穫開始時期は stages の「収穫開始」。
+// enabled は防除記録で利用者が選んだ値（防除計画の .json の harvest.enabled は使わない）
+function getHarvestSetting() {
+	return { enabled: !!(harvest && harvest.enabled), ...stageValueOf('収穫開始') };
+}
+
+// .json に保存する収穫前日数の設定。防除計画と防除記録でプロパティを分ける:
+//   harvest   : 防除計画 pestplan.html の設定。読み込んだものをそのまま持ち回す（防除記録の判定には使わない）。収穫開始の時期だけ現在の値にそろえる
+//   harvestRec: 防除記録 mob-pa-rec.html の「収穫前日数を判定する」。防除記録で利用者がチェックしたときだけ true
+function harvestSaveData() {
+	const out = {};
+	if (harvestPlan) {
+		const s = stageValueOf('収穫開始');
+		out.harvest = { ...harvestPlan, month: s.month, period: s.period, date: s.date };
+	}
+	out.harvestRec = { enabled: !!(harvest && harvest.enabled) };
+	return out;
+}
+
+// チェックボックスの切り替え
+function onHarvestJudgeChange(checked) {
+	if (!harvest || typeof harvest !== 'object') harvest = {};
+	harvest.enabled = !!checked;
+	setPlanRecord(); // 生育ステージ表（収穫開始のカレンダー）と判定表を作り直す
+}
+
+// 薬剤の登録（作物・使用時期・方法・回数）を、現在の薬剤リスト（t_planTekiyo）から薬剤名ごとに1回だけ引く
+function phiRegistrations(tsusho) {
+	if (phiRegCache.has(tsusho)) return phiRegCache.get(tsusho);
+	let list = [];
+	try {
+		const res = db.exec(`select distinct sakumotsu, jiki, hoho, kaisu from t_planTekiyo where tsusho = '${String(tsusho).replace(/'/g, "''")}'`);
+		list = (res[0]?.values || []).map(([sakumotsu, jiki, hoho, kaisu]) =>
+			({ sakumotsu: String(sakumotsu || ''), jiki: String(jiki || ''), hoho: String(hoho || ''), kaisu: String(kaisu || '') }));
+	} catch (e) {
+		console.warn('混植の登録の取得に失敗しました:', tsusho, e);
+		return []; // 失敗したときはキャッシュしない
+	}
+	phiRegCache.set(tsusho, list);
+	return list;
+}
+
+// 計画の行に効く収穫前日数の規定（PhiJudge.pickRule）。混植（作物を複数選択）のときは、同じ薬剤・同じ使用方法のほかの作物の登録も見る。
+// モバイルの計画行は作物名を持たないので、行と同じ登録（使用時期・方法・回数が同じ）を持つ作物を「自分の作物」として除く
+function phiRuleOfRow(c) {
+	const crops = planCropManager?.checkedCrops || [];
+	let others = [];
+	if (crops.length > 1) {
+		const regs = phiRegistrations(c.yakuzai);
+		const ownCrops = new Set(regs.filter(r => r.jiki === c.jiki && r.hoho === c.hoho && r.kaisu === c.kaisu).map(r => r.sakumotsu));
+		others = regs.filter(r => !ownCrops.has(r.sakumotsu));
+	}
+	return PhiJudge.pickRule(c.jiki, c.hoho, others);
+}
+
+// 防除記録の判定の文言（防除計画 pestplan.html は PhiJudge.defaultMessages）
+const PHI_MESSAGES = {
+	// 収穫開始以降に、収穫前日数が前日までより長い薬剤を使った行。防除記録は「出荷実績との突合」ではなく、
+	// 散布日＋収穫前日数から、次に収穫できる日を示す（幅のある規定は、収穫できる期間）
+	afterHarvest(info) {
+		if (!info.next) return PhiJudge.defaultMessages.afterHarvest(info);
+		const n = info.next;
+		const when = n.toText ? `${n.fromText}～${n.toText}` : `${n.fromText}以降`;
+		return {
+			level: '△',
+			head: `次の収穫は${when}${info.exact ? '' : '（旬の末日の散布として）'}`,
+			strong: true,
+			text: `${info.words}: ${info.where}`,
+		};
+	},
+};
+
+// 防除時期の通し日数への換算に渡す設定。防除時期に日付の行が1つでもあれば記録（日付どおり）
+function phiTimelineContext(rows) {
+	return { recordMode: rows.some(c => isDateText(phiTimingText(c))), timingOf: phiTimingText };
+}
+
+// 計画の行ごとの収穫前日数の判定。戻り値 Map(chem → { level, head, text, strong, dateError })。判定しないときは空
+function judgePhi(rows) {
+	const h = getHarvestSetting();
+	if (!h.enabled || !sharedRoutinesReady()) return new Map();
+	return PhiJudge.judge(rows, h, { ...phiTimelineContext(rows), ruleOf: phiRuleOfRow, messages: PHI_MESSAGES });
+}
+
+// 判定記号(○・×・△・？)のHTML。線の太さを決めた図形(CSSマスク)で描く
+function judgeMarkHtml(level) {
+	const m = { 'OK': ['ok', '○'], 'NG': ['ng', '×'], '△': ['tri', '△'], '?': ['q', '？'] }[level];
+	if (!m) return escapeRecCacheHtml(level || '');
+	return `<span class="jm jm-${m[0]}" role="img" aria-label="${m[1]}"><span class="jm-t">${m[1]}</span></span>`;
+}
+
+// 生育ステージの入力表（薬剤が必要とするステージだけ。pestplan.js の neededStagesOf）。
+// 段階別使用回数（いちごのアミスター20フロアブルなど「苗床:…回以内 本圃:…回以内」）は「定植」の時期、時期別の使用回数は
+// 開花などの出来事の時期、収穫前日数の判定は「収穫開始」の時期を入れる。未入力のステージは入力を促す
+function buildStageHtml(needs, rowStages) {
+	if (!needs.length) return '';
+	const esc = escapeRecCacheHtml;
+	const undecided = [...rowStages.values()].some(x => x.stage === 'BOTH');   // 防除時期から段階が決まらない行がある
+	let html = '<h3>生育ステージ</h3><table id="stageTable" class="std-data-table stage-table"><thead><tr><th>ステージ</th><th>時期</th></tr></thead><tbody>';
+	needs.forEach(({ def, why }, i) => {
+		const v = stageValueOf(def.key);
+		const empty = !(v.date || (v.month && v.period));
+		const prompt = empty ? '<small class="stage-prompt">時期を入力してください</small>'
+			: (def.key === '定植' && undecided ? '<small class="stage-prompt">定植と同じ旬の防除は、苗床・本圃を決められません</small>' : '');
+		html += `<tr class="${i % 2 ? 'even-row' : ''}"><td>${esc(def.label)}` +
+			`<small>${esc(def.note)}<br>必要: ${why.map(esc).join('、')}</small>${prompt}</td>` +
+			makeTimingCell(v.month, v.period, v.date, 'updateStageDate', 'mob_stage_date_', def.key) + '</tr>';
+	});
+	return html + '</tbody></table>';
+}
+
+// 収穫前日数テーブル（携帯向け）。初期表示は1剤1行「No / 薬剤名 / 防除時期 / 判定結果」。
+// 行をタップすると直下に詳細（使用時期・判定の理由）を開く
+function buildHarvestHtml(rows, phiByRow) {
+	if (!sharedRoutinesReady() || !getHarvestSetting().enabled || rows.length === 0) return '';
+	const esc = escapeRecCacheHtml;
+	const h = getHarvestSetting();
+	let html = '<h3>収穫前日数</h3>';
+	if (!h.date && !(h.month && h.period)) {
+		html += '<div class="phi-note">生育ステージの「収穫開始」の時期を設定してください。</div>';
+	}
+	html += '<table id="phiTable" class="std-data-table phi-table"><thead><tr>' +
+		'<th>No</th><th>薬剤名</th><th>防除時期</th><th>判定結果</th></tr></thead><tbody>';
+	rows.forEach((c, i) => {
+		const p = phiByRow.get(c);
+		const mark = p ? judgeMarkHtml(p.level) : '-';
+		const markCell = p && (p.strong || p.level === 'NG') ? `<em>${mark}</em>` : mark;
+		const timing = phiTimingText(c);
+		let detail = '';
+		if (p) {
+			const head = p.head ? `<em>${esc(p.head)}</em><br>` : '';
+			const reason = p.level === 'OK'
+				? `<span class="phi-okr">${esc(p.text)}</span>`
+				: (p.level === '△' && !p.head ? '※' : '') + esc(p.text);
+			detail = head + reason;
+		}
+		html += `<tr class="phi-row${i % 2 ? ' even-row' : ''}" tabindex="0" role="button" aria-expanded="false" aria-controls="phiDetail${i}" title="タップして詳細を表示">` +
+				`<td class="phi-no">${i + 1}</td>` +
+				`<td><span class="rac-arrow" aria-hidden="true">▶</span> ${esc(c.yakuzai)}</td>` +
+				`<td class="phi-timing">${esc(timing || '未設定')}</td>` +
+				`<td class="phi-judge">${markCell}</td>` +
+			`</tr>` +
+			`<tr class="phi-detail-row" id="phiDetail${i}" hidden>` +
+				`<td colspan="4"><table class="row-data-table"><tbody>` +
+				`<tr><th>使用時期</th><td>${esc(c.jiki || '-')}</td></tr>` +
+				`<tr class="even-row"><th>判定</th><td>${mark}<span class="phi-reason">${detail || '-'}</span></td></tr>` +
+				`</tbody></table></td>` +
+			`</tr>`;
+	});
+	html += '</tbody></table>';
+	return html;
+}
+
+// 収穫前日数テーブルの行タップで詳細を開閉する
+function setupHarvestTable(root) {
+	const table = root.querySelector('#phiTable');
+	if (!table) return;
+	const toggle = row => {
+		const detail = row.nextElementSibling;
+		if (!detail || !detail.classList.contains('phi-detail-row')) return;
+		const open = detail.hidden;
+		detail.hidden = !open;
+		row.setAttribute('aria-expanded', String(open));
+		row.classList.toggle('open', open);
+	};
+	table.addEventListener('click', event => {
+		const row = event.target.closest('.phi-row');
+		if (row && table.contains(row)) toggle(row);
+	});
+	table.addEventListener('keydown', event => {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		const row = event.target.closest('.phi-row');
+		if (!row) return;
+		event.preventDefault();
+		toggle(row);
+	});
 }
 
 // 防除記録タブ step.4: 薬剤適用詳細表示
