@@ -1,9 +1,11 @@
 name: Sync ACFinderBE
 
 on:
-  #push:
-    #paths:
-      #- 'acfinder/acfinder[0-9]*.zip' # acfinder2026.0306.1200.zip 等の追加で発動
+  push:
+    branches:
+      - main
+    paths:
+      - 'archives/acfinder[0-9]*.zip' # acfinder2026.0306.1200.zip 等の追加で発動
   workflow_dispatch:
     inputs:
       run_mode:
@@ -35,27 +37,26 @@ jobs:
 
       - name: Process ZIP and Update Repository
         id: process-zip
-        # Push時、または site_sync_only 以外が選択された時に実行
         if: |
-          github.event_name == 'push' || 
-          github.event.inputs.run_mode == 'full_sync' || 
-          github.event.inputs.run_mode == 'github_only' ||
-          github.event.inputs.run_mode == 'push_notification_only'
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && (
+            github.event.inputs.run_mode == 'full_sync' ||
+            github.event.inputs.run_mode == 'github_only' ||
+            github.event.inputs.run_mode == 'push_notification_only'
+          ))
         run: |
-          # Web UI や API で追加された最新の ZIP をローカル環境に反映
-          #git pull origin main
-
-          # 2. その後、ディレクトリに移動して展開処理を行う
-          cd acfinder
-          # アルファベット順で一番最後（最新日付）のZIPを特定
-          TARGET_ZIP=$(ls -1 acfinder[0-9]*.zip | tail -n 1)
+          shopt -s nullglob
+          ZIP_FILES=(archives/acfinder[0-9]*.zip)
+          if [ ${#ZIP_FILES[@]} -gt 0 ]; then
+            TARGET_ZIP=$(printf '%s\n' "${ZIP_FILES[@]}" | sort | tail -n 1)
+          fi
           
           if [ -z "$TARGET_ZIP" ]; then
             echo "Error: ZIP file not found!"
             exit 1
           fi
 
-          echo "Latest ZIP found: $TARGET_ZIP"
+          echo "Selected ZIP: $TARGET_ZIP"
           VERSION=$(basename "$TARGET_ZIP" .zip | sed 's/^acfinder//')
           echo "app_version=$VERSION" >> $GITHUB_OUTPUT
           
@@ -65,20 +66,18 @@ jobs:
             exit 0
           fi
 
-          # ZIPを解凍してリポジトリを展開
-          unzip -o "$TARGET_ZIP" -d ./
+          # ZIPをacfinder/に解凍
+          unzip -o "$TARGET_ZIP" -d acfinder/
           
           # GitHubにコミット
-          cd ..
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.email "github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
-          git add .
+          git add acfinder/
           if ! git diff --cached --quiet; then
             git commit -m "Auto deploy from $TARGET_ZIP [skip ci]"
             git push
             echo "app_updated=true" >> $GITHUB_OUTPUT
           else
-            # Pushイベントの場合はZIPファイル自体が更新されているため、展開後のファイルに変更がなくても更新ありとみなす
             if [[ "${{ github.event_name }}" == "push" ]]; then
               echo "app_updated=true" >> $GITHUB_OUTPUT
             else
@@ -87,11 +86,12 @@ jobs:
           fi
 
       - name: Trigger Remote Sync
-        # Push時、または手動で full_sync か site_sync_only を選択した時のみ実行
         if: |
           github.event_name == 'push' ||
-          github.event.inputs.run_mode == 'full_sync' ||
-          github.event.inputs.run_mode == 'site_sync_only'
+          (github.event_name == 'workflow_dispatch' && (
+            github.event.inputs.run_mode == 'full_sync' ||
+            github.event.inputs.run_mode == 'site_sync_only'
+          ))
         run: |
           # GitHub CDN の反映待ち
           # push 時、または run_mode が 'full_sync' の場合のみ待機
@@ -118,20 +118,7 @@ jobs:
           curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder/.sync.acfinder.php$OPT"
           curl "${CURL_OPTS[@]}" "https://macs.kabe.info/acfinder/.sync.acfinder.php$OPT"
           curl "${CURL_OPTS[@]}" "https://noyaku.ebb.jp/acfinder/.sync.acfinder.php$OPT"
-
-  #deploy-vercel:
-    #needs: sync-and-notify
-    # 成功かつアプリが更新された場合に Vercel デプロイのトリガーを引く
-    #if: always() && (needs.sync-and-notify.result == 'success') && (needs.sync-and-notify.outputs.app_updated == 'true')
-    #runs-on: ubuntu-latest
-    #steps:
-      #- name: Deploy to Vercel (Production)
-        #uses: amondnet/vercel-action@v25
-        #with:
-          #vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          #vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          #vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
-          #vercel-args: '--prod' # 本番（Production）環境としてデプロイを強制するフラグ
+          #curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder2/.sync.acfinder.php$OPT"
 
   push-notification:
     needs: sync-and-notify
