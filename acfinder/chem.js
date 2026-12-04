@@ -262,7 +262,7 @@ class ChemDetailManager {
 	 * 詳細情報の更新
 	 * @param {string} chem 薬剤通称名
 	 * @param {string} tableName 使用する適用テーブル名
-	 * @param {Array} customSqls オプションのカスタムSQL配列 [{caption, prefix, query}]
+	 * @param {Array} customSqls オプションのカスタムSQL配列 [{name, target, caption, prefix, query}]
 	 */
 	async update(chem, tableName = 't_cropTekiyo', customSqls = null) {
 		if (!this.container || !chem) return;
@@ -316,9 +316,10 @@ class ChemDetailManager {
 			if (customSqls && Array.isArray(customSqls)) {
 				const usedCustomIndices = new Set();
 
-				// 1. デフォルト配列を走査して、target(index/name) または caption が一致するものを置換
+				// 1. name、target(index/name)、または caption が一致するものを置換
 				sqls = defaultSqls.map((def, idx) => {
 					const cIdx = customSqls.findIndex(c =>
+						(c.name !== undefined && c.name === def.name) ||
 						(c.target !== undefined && (c.target === idx || c.target === def.name)) ||
 						(c.target === undefined && c.caption && c.caption === def.caption)
 					);
