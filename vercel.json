@@ -5,5 +5,31 @@
       "dev": false
     }
   },
-  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_MESSAGE\" in \"Auto deploy from\"*) exit 1;; *) exit 0;; esac"
+  "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_MESSAGE\" in \"Auto deploy from\"*) exit 1;; *) exit 0;; esac",
+  "rewrites": [
+    {
+      "source": "/data",
+      "destination": "/data.html"
+    },
+    {
+      "source": "/data/",
+      "destination": "/data.html"
+    },
+    {
+      "source": "/data/index.html",
+      "destination": "/data.html"
+    },
+    {
+      "source": "/macs",
+      "destination": "/macs.html"
+    },
+    {
+      "source": "/macs/",
+      "destination": "/macs.html"
+    },
+    {
+      "source": "/macs/index.html",
+      "destination": "/macs.html"
+    }
+  ]
 }
