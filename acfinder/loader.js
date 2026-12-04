@@ -1835,7 +1835,7 @@ window.addEventListener('DOMContentLoaded', function() {
 		title.textContent = 'ACFinderBE DT' + (debug ? ' 開発版' : '');
 		titleWrapper.appendChild(title);
 		const version = document.createElement('span');
-		const baseUrl = `${github}/${ debug ? 'dev' : 'main'}/acfinder`;
+		const baseUrl = `${github}/${ debug ? 'dev' : 'main'}/archives`;
 		version.innerHTML = `Release <a href="${baseUrl}/acfinder${appVer}.zip">${appVer}</a>`;
 		titleWrapper.appendChild(version);
 		titleBar.appendChild(titleWrapper);
