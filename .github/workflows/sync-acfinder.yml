@@ -2,6 +2,8 @@ name: Sync ACFinderBE
 
 on:
   push:
+    branches:
+      - main
     paths:
       - 'archives/acfinder[0-9]*.zip' # acfinder2026.0306.1200.zip 等の追加で発動
   workflow_dispatch:
@@ -30,41 +32,23 @@ jobs:
       app_version: ${{ steps.process-zip.outputs.app_version }}
 
     steps:
-      - name: Check for added or modified ZIP
-        id: push-filter
-        if: github.event_name == 'push'
-        run: |
-          ZIP=$(jq -r '[.commits[] | (.added[]?, .modified[]?)] | map(select(test("^archives/acfinder[0-9].*\\.zip$"))) | .[0] // empty' "$GITHUB_EVENT_PATH")
-          if [ -n "$ZIP" ]; then
-            echo "zip_changed=true" >> $GITHUB_OUTPUT
-          else
-            echo "zip_changed=false" >> $GITHUB_OUTPUT
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@v4
-        if: github.event_name != 'push' || steps.push-filter.outputs.zip_changed == 'true'
 
       - name: Process ZIP and Update Repository
         id: process-zip
-        # Push時、または site_sync_only 以外が選択された時に実行
         if: |
-          (github.event_name == 'push' && steps.push-filter.outputs.zip_changed == 'true') ||
+          github.event_name == 'push' ||
           (github.event_name == 'workflow_dispatch' && (
             github.event.inputs.run_mode == 'full_sync' ||
             github.event.inputs.run_mode == 'github_only' ||
             github.event.inputs.run_mode == 'push_notification_only'
           ))
         run: |
-          # Push時は追加・変更されたZIP、手動実行時は最新のZIPを選択
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            TARGET_ZIP=$(jq -r '[.commits[] | (.added[]?, .modified[]?)] | map(select(test("^archives/acfinder[0-9].*\\.zip$"))) | sort | .[-1] // empty' "$GITHUB_EVENT_PATH")
-          else
-            shopt -s nullglob
-            ZIP_FILES=(archives/acfinder[0-9]*.zip)
-            if [ ${#ZIP_FILES[@]} -gt 0 ]; then
-              TARGET_ZIP=$(printf '%s\n' "${ZIP_FILES[@]}" | sort | tail -n 1)
-            fi
+          shopt -s nullglob
+          ZIP_FILES=(archives/acfinder[0-9]*.zip)
+          if [ ${#ZIP_FILES[@]} -gt 0 ]; then
+            TARGET_ZIP=$(printf '%s\n' "${ZIP_FILES[@]}" | sort | tail -n 1)
           fi
           
           if [ -z "$TARGET_ZIP" ]; then
@@ -86,7 +70,7 @@ jobs:
           unzip -o "$TARGET_ZIP" -d acfinder/
           
           # GitHubにコミット
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.email "github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
           git add acfinder/
           if ! git diff --cached --quiet; then
@@ -94,7 +78,6 @@ jobs:
             git push
             echo "app_updated=true" >> $GITHUB_OUTPUT
           else
-            # Pushイベントの場合はZIPファイル自体が更新されているため、展開後のファイルに変更がなくても更新ありとみなす
             if [[ "${{ github.event_name }}" == "push" ]]; then
               echo "app_updated=true" >> $GITHUB_OUTPUT
             else
@@ -103,9 +86,8 @@ jobs:
           fi
 
       - name: Trigger Remote Sync
-        # Push時、または手動で full_sync か site_sync_only を選択した時のみ実行
         if: |
-          (github.event_name == 'push' && steps.push-filter.outputs.zip_changed == 'true') ||
+          github.event_name == 'push' ||
           (github.event_name == 'workflow_dispatch' && (
             github.event.inputs.run_mode == 'full_sync' ||
             github.event.inputs.run_mode == 'site_sync_only'
@@ -137,20 +119,6 @@ jobs:
           curl "${CURL_OPTS[@]}" "https://macs.kabe.info/acfinder/.sync.acfinder.php$OPT"
           curl "${CURL_OPTS[@]}" "https://noyaku.ebb.jp/acfinder/.sync.acfinder.php$OPT"
           #curl "${CURL_OPTS[@]}" "https://macs.xii.jp/acfinder2/.sync.acfinder.php$OPT"
-
-  #deploy-vercel:
-    #needs: sync-and-notify
-    # 成功かつアプリが更新された場合に Vercel デプロイのトリガーを引く
-    #if: always() && (needs.sync-and-notify.result == 'success') && (needs.sync-and-notify.outputs.app_updated == 'true')
-    #runs-on: ubuntu-latest
-    #steps:
-      # 1. Vercel CLI をインストール
-      #- name: Install Vercel CLI
-        #run: npm install -g vercel
-
-      # 2. 公式コマンドで本番デプロイを実行
-      #- name: Deploy to Vercel (Production)
-        #run: vercel deploy --prod --yes --token=${{ secrets.VERCEL_TOKEN }} --scope=macs-labo
 
   push-notification:
     needs: sync-and-notify
