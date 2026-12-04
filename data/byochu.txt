@@ -1,5 +1,5 @@
 --/d
-/* 2026.11.27 Œ»İ‚Ì”_…È”_–ò“o˜^î•ñ’ñ‹ŸƒVƒXƒeƒ€‚ÉŠî‚Ã‚­•aŠQ’EG‘ƒ}ƒXƒ^[ (2021.05.10) */
+/* 2026.12.04 Œ»İ‚Ì”_…È”_–ò“o˜^î•ñ’ñ‹ŸƒVƒXƒeƒ€‚ÉŠî‚Ã‚­•aŠQ’EG‘ƒ}ƒXƒ^[ (2021.05.10) */
 /* ŒŸõ—p•aŠQ’ƒ}ƒXƒ^[ 2014.01.15 */
 begin transaction;
 drop table if exists m_byochu;
@@ -586,7 +586,6 @@ insert into m_byochu values(2, 21, '20210201', 'ƒAƒIƒhƒEƒKƒl—c’', '‚ ‚¨‚Ç‚¤‚ª‚Ë
 insert into m_byochu values(2, 21, '20210500', 'ƒRƒAƒIƒnƒiƒ€ƒOƒŠ', '‚±‚ ‚¨‚Í‚È‚Ş‚®‚è');
 insert into m_byochu values(2, 21, '20210700', 'ƒhƒEƒKƒlƒuƒCƒuƒC', '‚Ç‚¤‚ª‚Ë‚Ô‚¢‚Ô‚¢');
 insert into m_byochu values(2, 21, '20210800', 'ƒiƒKƒ`ƒƒƒRƒKƒl', '‚È‚ª‚¿‚á‚±‚ª‚Ë');
-insert into m_byochu values(2, 21, '20210801', 'ƒiƒKƒ`ƒƒƒRƒKƒl—c’', '‚È‚ª‚¿‚á‚±‚ª‚Ë‚æ‚¤‚¿‚ã‚¤');
 insert into m_byochu values(2, 21, '20210802', 'ƒiƒKƒ`ƒƒƒRƒKƒl¬’', '‚È‚ª‚¿‚á‚±‚ª‚Ë‚¹‚¢‚¿‚ã‚¤');
 insert into m_byochu values(2, 21, '20211100', 'ƒ}ƒƒRƒKƒl', '‚Ü‚ß‚±‚ª‚Ë');
 insert into m_byochu values(2, 21, '20211200', 'ƒPƒuƒJƒAƒJƒ`ƒƒƒRƒKƒl', '‚¯‚Ô‚©‚ ‚©‚¿‚á‚±‚ª‚Ë');
@@ -597,7 +596,6 @@ insert into m_byochu values(2, 24, '20240103', 'ƒRƒiƒWƒ‰ƒ~—Ş(ƒ~ƒjƒgƒ}ƒgAƒs[ƒ}ƒ
 insert into m_byochu values(2, 24, '20240104', 'ƒRƒiƒWƒ‰ƒ~—Ş(ƒpƒ“ƒW[)', '‚±‚È‚¶‚ç‚İ‚é‚¢(‚Ï‚ñ‚¶[)');
 insert into m_byochu values(2, 24, '20240300', 'ƒIƒ“ƒVƒcƒRƒiƒWƒ‰ƒ~', '‚¨‚ñ‚µ‚Â‚±‚È‚¶‚ç‚İ');
 insert into m_byochu values(2, 24, '20240301', 'ƒIƒ“ƒVƒcƒRƒiƒWƒ‰ƒ~—c’', '‚¨‚ñ‚µ‚Â‚±‚È‚¶‚ç‚İ‚æ‚¤‚¿‚ã‚¤');
-insert into m_byochu values(2, 24, '20240302', 'ƒIƒ“ƒVƒcƒRƒiƒWƒ‰ƒ~á—î—c’', '‚¨‚ñ‚µ‚Â‚±‚È‚¶‚ç‚İ‚¶‚á‚­‚ê‚¢‚æ‚¤‚¿‚ã‚¤');
 insert into m_byochu values(2, 24, '20240400', 'ƒ^ƒoƒRƒRƒiƒWƒ‰ƒ~', '‚½‚Î‚±‚±‚È‚¶‚ç‚İ');
 insert into m_byochu values(2, 24, '20240500', 'ƒ~ƒJƒ“ƒRƒiƒWƒ‰ƒ~', '‚İ‚©‚ñ‚±‚È‚¶‚ç‚İ');
 insert into m_byochu values(2, 24, '20240600', 'ƒ~ƒJƒ“ƒgƒQƒRƒiƒWƒ‰ƒ~', '‚İ‚©‚ñ‚Æ‚°‚±‚È‚¶‚ç‚İ');
@@ -632,7 +630,6 @@ insert into m_byochu values(2, 29, '20290100', 'ƒGƒ_ƒVƒƒƒN—Ş', '‚¦‚¾‚µ‚á‚­‚é‚¢')
 insert into m_byochu values(2, 29, '20290200', 'ƒLƒIƒrƒGƒ_ƒVƒƒƒN', '‚«‚¨‚Ñ‚¦‚¾‚µ‚á‚­');
 insert into m_byochu values(2, 29, '20290201', 'ƒLƒIƒrƒGƒ_ƒVƒƒƒN(‚¢‚Ê‚Ü‚«)', '‚«‚¨‚Ñ‚¦‚¾‚µ‚á‚­(‚¢‚Ê‚Ü‚«)');
 insert into m_byochu values(2, 29, '20290600', 'ƒ~ƒXƒWƒcƒ}ƒLƒŠƒGƒ_ƒVƒƒƒN', '‚İ‚·‚¶‚Â‚Ü‚«‚è‚¦‚¾‚µ‚á‚­');
-insert into m_byochu values(2, 29, '20290700', 'ƒ†ƒEƒ}ƒ_ƒ‰ƒGƒ_ƒVƒƒƒN', '‚ä‚¤‚Ü‚¾‚ç‚¦‚¾‚µ‚á‚­');
 insert into m_byochu values(2, 29, '20290800', 'ƒˆƒ‚ƒMƒGƒ_ƒVƒƒƒN', '‚æ‚à‚¬‚¦‚¾‚µ‚á‚­');
 insert into m_byochu values(2, 29, '20290900', 'ƒVƒƒƒNƒgƒŠƒ€ƒV—Ş', '‚µ‚á‚­‚Æ‚è‚Ş‚µ‚é‚¢');
 insert into m_byochu values(2, 29, '20291100', 'ƒgƒrƒ‚ƒ“ƒIƒIƒGƒ_ƒVƒƒƒN', '‚Æ‚Ñ‚à‚ñ‚¨‚¨‚¦‚¾‚µ‚á‚­');
@@ -763,7 +760,6 @@ insert into m_byochu values(2, 49, '20490300', 'ƒnƒ_ƒj—Ş(ƒ~ƒJƒ“ƒnƒ_ƒj‚ğœ‚­)', '
 insert into m_byochu values(2, 49, '20490400', 'ƒIƒEƒgƒEƒnƒ_ƒj', '‚¨‚¤‚Æ‚¤‚Í‚¾‚É');
 insert into m_byochu values(2, 49, '20490500', 'ƒJƒ“ƒUƒƒnƒ_ƒj', '‚©‚ñ‚´‚í‚Í‚¾‚É');
 insert into m_byochu values(2, 49, '20490700', 'ƒiƒ~ƒnƒ_ƒj', '‚È‚İ‚Í‚¾‚É');
-insert into m_byochu values(2, 49, '20490800', 'ƒXƒMƒmƒnƒ_ƒj', '‚·‚¬‚Ì‚Í‚¾‚É');
 insert into m_byochu values(2, 49, '20490900', 'ƒjƒZƒiƒ~ƒnƒ_ƒj', '‚É‚¹‚È‚İ‚Í‚¾‚É');
 insert into m_byochu values(2, 49, '20491000', 'ƒ~ƒJƒ“ƒnƒ_ƒj', '‚İ‚©‚ñ‚Í‚¾‚É');
 insert into m_byochu values(2, 49, '20491200', 'ƒŠƒ“ƒSƒnƒ_ƒj', '‚è‚ñ‚²‚Í‚¾‚É');
@@ -795,7 +791,6 @@ insert into m_byochu values(2, 51, '20511300', 'ƒqƒmƒLƒJƒƒ‚ƒOƒŠƒK', '‚Ğ‚Ì‚«‚©‚í
 insert into m_byochu values(2, 51, '20511400', 'ƒ}ƒƒqƒƒTƒ„ƒ€ƒV', '‚Ü‚ß‚Ğ‚ß‚³‚â‚Ş‚µ');
 insert into m_byochu values(2, 51, '20511600', 'ƒ}ƒƒqƒƒTƒ„ƒ€ƒVƒK', '‚Ü‚ß‚Ğ‚ß‚³‚â‚Ş‚µ‚ª');
 insert into m_byochu values(2, 51, '20511700', 'ƒ~ƒ_ƒŒƒJƒNƒ‚ƒ“ƒnƒ}ƒL', '‚İ‚¾‚ê‚©‚­‚à‚ñ‚Í‚Ü‚«');
-insert into m_byochu values(2, 51, '20511800', 'ƒ‚ƒbƒRƒNƒnƒ}ƒL', '‚à‚Á‚±‚­‚Í‚Ü‚«');
 insert into m_byochu values(2, 51, '20511900', 'ƒŠƒ“ƒSƒRƒJƒNƒ‚ƒ“ƒnƒ}ƒL', '‚è‚ñ‚²‚±‚©‚­‚à‚ñ‚Í‚Ü‚«');
 insert into m_byochu values(2, 51, '20512000', 'ƒŠƒ“ƒSƒ‚ƒ“ƒnƒ}ƒL', '‚è‚ñ‚²‚à‚ñ‚Í‚Ü‚«');
 insert into m_byochu values(2, 51, '20512100', 'ƒŠƒ“ƒhƒEƒzƒ\ƒnƒ}ƒL', '‚è‚ñ‚Ç‚¤‚Ù‚»‚Í‚Ü‚«');
@@ -995,13 +990,11 @@ insert into m_byochu values(2, 103, '21030500', 'ƒ}ƒCƒ}ƒCƒK', '‚Ü‚¢‚Ü‚¢‚ª');
 insert into m_byochu values(2, 103, '21030501', 'ƒ}ƒCƒ}ƒCƒK—c’', '‚Ü‚¢‚Ü‚¢‚ª‚æ‚¤‚¿‚ã‚¤');
 insert into m_byochu values(2, 103, '21030503', 'ƒ}ƒCƒ}ƒCƒK(H—p‚Ù‚¨‚Ì‚«(—t))', '‚Ü‚¢‚Ü‚¢‚ª(‚µ‚å‚­‚æ‚¤‚Ù‚¨‚Ì‚«(‚Í))');
 insert into m_byochu values(2, 103, '21030600', 'ƒ‚ƒ“ƒVƒƒhƒNƒK', '‚à‚ñ‚µ‚ë‚Ç‚­‚ªA‚­‚í‚Ì‚«‚ñ‚¯‚Ş‚µ');
-insert into m_byochu values(2, 103, '21030900', 'ƒRƒVƒƒ‚ƒ“ƒhƒNƒK', '‚±‚µ‚ë‚à‚ñ‚Ç‚­‚ª');
 insert into m_byochu values(2, 104, '21040100', 'ƒAƒƒŠƒJƒVƒƒqƒgƒŠ', '‚ ‚ß‚è‚©‚µ‚ë‚Ğ‚Æ‚è');
 insert into m_byochu values(2, 104, '21040101', 'ƒAƒƒŠƒJƒVƒƒqƒgƒŠ—c’', '‚ ‚ß‚è‚©‚µ‚ë‚Ğ‚Æ‚è‚æ‚¤‚¿‚ã‚¤');
 insert into m_byochu values(2, 104, '21040104', 'ƒAƒƒŠƒJƒVƒƒqƒgƒŠ(‚³‚­‚ç)', '‚ ‚ß‚è‚©‚µ‚ë‚Ğ‚Æ‚è(‚³‚­‚ç)');
 insert into m_byochu values(2, 104, '21040105', 'ƒAƒƒŠƒJƒVƒƒqƒgƒŠ(‚·‚à‚à)', '‚ ‚ß‚è‚©‚µ‚ë‚Ğ‚Æ‚è(‚·‚à‚à)');
 insert into m_byochu values(2, 104, '21040200', 'ƒNƒƒSƒ}ƒ_ƒ‰ƒqƒgƒŠ', '‚­‚í‚²‚Ü‚¾‚ç‚Ğ‚Æ‚è');
-insert into m_byochu values(2, 104, '21040201', 'ƒNƒƒSƒ}ƒ_ƒ‰ƒqƒgƒŠá—î—c’', '‚­‚í‚²‚Ü‚¾‚ç‚Ğ‚Æ‚è‚¶‚á‚­‚ê‚¢‚æ‚¤‚¿‚ã‚¤');
 insert into m_byochu values(2, 105, '21050100', 'ƒˆƒgƒEƒK', '‚æ‚Æ‚¤‚ª');
 insert into m_byochu values(2, 105, '21050200', 'ƒˆƒgƒEƒ€ƒV', '‚æ‚Æ‚¤‚Ş‚µ');
 insert into m_byochu values(2, 105, '21050203', 'ƒˆƒgƒEƒ€ƒV—Ş', '‚æ‚Æ‚¤‚Ş‚µ‚é‚¢');

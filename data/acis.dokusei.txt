@@ -1,7 +1,7 @@
 --/d
-/* 有効成分毒性マスター 2026.11.27 */
+/* 有効成分毒性マスター 2026.12.04 */
 create table if not exists info (item varchar primary key, value varchar);
-insert or replace into info (item, value) values ('m_dokusei', '2026.11.27');
+insert or replace into info (item, value) values ('m_dokusei', '2026.12.04');
 drop table if exists m_dokusei;
 create table m_dokusei (ippanmei varchar, nai varchar, yoto varchar, biko varchar, ojas varchar, rac varchar, dokusei varchar, adi varchar, arfd varchar, wqs varchar, eqs varchar, hatsutoroku varchar, jogai varchar);
 begin transaction;
@@ -86,7 +86,6 @@ insert into m_dokusei values ('チャハマキ顆粒病ウイルス','Homona magnanima granu
 insert into m_dokusei values ('チャバラアブラコバチ','Aphelinus asychis Walker','虫','天','○','-(生)','-','-','-','-','-','2009.12.16',NULL);
 insert into m_dokusei values ('調合油','Edible blended oil (Safflower oil, cottonseed oil)','虫',NULL,'○','-','普','-','-','-','-','2010.10.27',NULL);
 insert into m_dokusei values ('チリカブリダニ','Phytoseiulus persimilis Athias-Henriot','虫','天','○','-(生)','-','-','-','-','-','1995.03.10',NULL);
-insert into m_dokusei values ('テトラジホン','Tetradifon','虫',NULL,NULL,'I-12D','普','0.013','-','0.034','6','1957.03.18',NULL);
 insert into m_dokusei values ('テトラニリプロール','Tetraniliprole','虫',NULL,NULL,'I-28','普','0.88','-','2.3','17','2020.01.29',NULL);
 insert into m_dokusei values ('テブフェノジド','Tebufenozide','虫',NULL,NULL,'I-18','普','0.016','-','0.042','83','1994.04.08',NULL);
 insert into m_dokusei values ('テブフェンピラド','Tebufenpyrad','虫',NULL,NULL,'I-21A','劇','0.0082','0.15','0.021','1.8','1993.04.28',NULL);
