@@ -141,7 +141,7 @@ async function appSearch() {
 	const sql = `
 		${pestCte}select
 			tsusho, shurui, zaikei, seizaidokusei, sakumotsu, ${listing} as byochu, baisu, ekiryo, jiki, kaisu, hoho,
-			basho, jikan, ondo, dojo, chitai, tekiyaku,
+			biko, basho, jikan, ondo, dojo, chitai, tekiyaku,
 			seibun1, kaisu1, mid1, keito1, rem1, risk1,
 			seibun2, kaisu2, mid2, keito2, rem2, risk2,
 			seibun3, kaisu3, mid3, keito3, rem3, risk3,
@@ -264,7 +264,7 @@ window.addEventListener('DOMContentLoaded', async function() {
 	const sql = `
 		drop table if exists t_feedTsusho;
 		create temp table t_feedTsusho as
-		with t_tsusho as (select distinct tsusho, a.yoto as yoto, ishoku, chokuha, ine, momi, jogaiseibun, jogainodo from feedrice as a left join m_kihon using(shurui)),
+		with t_tsusho as (select distinct tsusho, a.yoto as yoto, ishoku, chokuha, ine, momi, jogaiseibun, jogainodo, biko from feedrice as a left join m_kihon using(shurui)),
 		t_nodo as (select distinct tsusho, ippanmei, extnum('%', nodo) as nodo from kihon where tsusho in (select tsusho from t_tsusho))
 		select * from t_tsusho where tsusho not in (select distinct tsusho from t_tsusho left join t_nodo using(tsusho) where ippanmei = jogaiseibun and nodo > jogainodo);
 	`;

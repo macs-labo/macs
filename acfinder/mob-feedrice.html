@@ -151,7 +151,7 @@ function initFeedTab() {
 	const sql = `
 		drop table if exists t_feedTsusho;
 		create temp table t_feedTsusho as
-		with t_tsusho as (select distinct tsusho, a.yoto as yoto, ishoku, chokuha, ine, momi, jogaiseibun, jogainodo from feedrice as a left join m_kihon using(shurui)),
+		with t_tsusho as (select distinct tsusho, a.yoto as yoto, ishoku, chokuha, ine, momi, jogaiseibun, jogainodo, biko from feedrice as a left join m_kihon using(shurui)),
 		t_nodo as (select distinct tsusho, ippanmei, extnum('%', nodo) as nodo from kihon where tsusho in (select tsusho from t_tsusho))
 		select * from t_tsusho where tsusho not in (select distinct tsusho from t_tsusho left join t_nodo using(tsusho) where ippanmei = jogaiseibun and nodo > jogainodo);
 	`;
@@ -321,9 +321,20 @@ async function setupFeedChem() {
 async function setupFeedDetail() {
 	const title = document.querySelector('#feedHead3');
 	const chem = feedChemManager.selectedChem;
+	const tableName = 't_feedTekiyo';
+	const sql = {
+		name: 'usage',
+		query: `
+			SELECT
+				row_number() over(order by (select null)) as idx, sakumotsu, gn_concat(',', ifnull(byochu, mokuteki)) as 病害虫等,
+				jiki, kaisu, baisu, ekiryo, hoho, biko, basho, jikan, ondo, dojo, chitai, tekiyaku
+			FROM ${tableName}	WHERE tsusho = '${chem}'
+			group by sakumotsu, jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
+		`
+	};
 
 	title.innerHTML = chem;
-	await feedDetailManager.update(chem, 't_feedTekiyo');
+	await feedDetailManager.update(chem, tableName, [sql]);
 
 	const feedSwiper = document.querySelector('.feed-swiper').swiper;
 	if (feedSwiper.activeIndex !== 2) feedSwiper.slideTo(2);
