@@ -132,7 +132,9 @@ jobs:
     steps:
       - name: Checkout code (for assets)
         uses: actions/checkout@v4
-      - name: Create Release
+        with:
+          ref: main
+     - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.update-db.outputs.tag }}
