@@ -181,7 +181,7 @@ async function searchCrop() {
 			caption: `「${selectedNames.join('」「')}」に登録があり、「${crops.join('」「')}」及びその上位作物群で使用可能な薬剤の当該病害虫に対する適用`,
 			query: `
 				${cropCte},
-				t_tsusho as (select distinct tsusho from ttTekiyoByochu left join t_sakumotsu using(sakumotsu) where (${normalizeColName(crops.join(' and '))}))
+				t_tsusho as (select tsusho from (select tsusho, ${cropFlags} from ttTekiyoByochu left join t_sakumotsu using(sakumotsu) group by tsusho) where (${normalizeColName(crops.join(' and '))}))
 				select * from ttTekiyoByochu where tsusho in (select tsusho from t_tsusho) and ${pestCond(selectedNames)};
 			`
 		};
@@ -192,7 +192,8 @@ async function searchCrop() {
 			caption: `「${selectedNames.join('」「')}」に登録がある薬剤の「${crops.join('」「')}」及びその上位作物群に対する適用`,
 			query: `
 				${cropCte}
-				select * from ttTekiyoByochu left join t_sakumotsu using(sakumotsu) where (${normalizeColName(crops.join(' and '))});
+				, t_tsusho as (select tsusho from (select tsusho, ${cropFlags} from ttTekiyoByochu left join t_sakumotsu using(sakumotsu) group by tsusho) where (${normalizeColName(crops.join(' and '))}))
+				select * from ttTekiyoByochu where sakumotsu in (select sakumotsu from t_sakumotsu) and tsusho in (select tsusho from t_tsusho);
 			`
 		};
 		await executeSQLsetGrid(option);
