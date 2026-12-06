@@ -126,6 +126,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit. ${{ env.ZIP_FILENAME }} is already up to date."
           else
-            git commit -m "Release: Auto-generated ${{ env.ZIP_FILENAME }} via Actions"
+            git commit -m "Auto deploy from Release: Auto-generated ${{ env.ZIP_FILENAME }} via Actions"
             git push origin main
           fi
