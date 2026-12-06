@@ -137,18 +137,21 @@ async function setupChemChem() {
 	await waiting(true, '薬剤リストを作成中...');
 	try {
 		const chemSwiper = document.querySelector('.chem-swiper').swiper;
-		const expandCropCondition = crops.map(crop => `(${expandCrops(crop)})`).join(' or ');
-		const expandCropFlags = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(', ');
-		const cropFlags = crops.map(crop => `max(${normalizeColName(crop)}) as ${normalizeColName(crop)}`).join(', ');
+		const expandCropColumns = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(',');
+		const cropCondition = makeCropCondition(crops);
+		const cropFlags = normalizeColName(crops.join(' or '));
+		const cropAggColumns = crops.map(crop => `max(${normalizeColName(crop)}) as ${normalizeColName(crop)}`).join(',');
+		const dropCols = crops.map(crop => `alter table t_chemTekiyo drop column ${normalizeColName(crop)}`).join(';\n');
+		const cropMethodFlags = normalizeColName(crops.join(chemCropManager.searchMethod));
 		const sql =`
 			drop table if exists t_chemTekiyo;
 			create temp table t_chemTekiyo as
-			with t_sakumotsu as (select sakumotsu, ${expandCropFlags} from m_sakumotsu left join sakuhojo using(idsaku)),
-			t_tekiyo as (select * from tv_meishoTekiyo where sakumotsu in (${makeCropCondition(crops)}))
-			select * from t_tekiyo left join t_sakumotsu using(sakumotsu) where (${normalizeColName(crops.join(' or '))});
+			with t_sakumotsu as (select sakumotsu, ${expandCropColumns} from m_sakumotsu left join sakuhojo using(idsaku)),
+			t_tekiyo as (select * from tv_meishoTekiyo where sakumotsu in (${cropCondition}))
+			select * from t_tekiyo left join t_sakumotsu using(sakumotsu) where (${cropFlags});
 			delete from t_chemTekiyo where bango not in (
-				with t_bango as (select bango, ${cropFlags} from t_chemTekiyo group by bango)
-				select bango from t_bango where (${normalizeColName(crops.join(chemCropManager.searchMethod))})
+				with t_bango as (select bango, ${cropAggColumns} from t_chemTekiyo group by bango)
+				select bango from t_bango where (${cropMethodFlags})
 			);
 			with t_tekiyo1 as (select bango, meisho, tsusho, ruby, sakumotsu,
 				gn_concat(',', iif(ifnull(jiki,'-')='-','時期無指定',jiki)) as jiki, gn_concat(',', iif(ifnull(kaisu,'-')='-','回数無指定',kaisu)) as kaisu, gn_concat(',', iif(ifnull(hoho,'-')='-','方法無指定',hoho)) as hoho,
@@ -158,7 +161,8 @@ async function setupChemChem() {
 			t_tekiyo2 as (select bango, meisho, tsusho, gn_concat('|', format('%s:%s/%s/%s', sakumotsu, jiki, kaisu, hoho)) as tekiyo, keywords from t_tekiyo1 group by bango order by ruby, bango)
 			select * from t_tekiyo2;
 		`;
-		if (debug) console.log(sql.replace(/^\t+/gm, ''));
+		const getVals = (...names) => names.map(name => `\${${name}} = { ${eval(name)} }`).join('\n');
+		console.log(getVals('expandCropColumns', 'cropCondition', 'cropFlags', 'cropAggColumns', 'cropMethodFlags'));
 
 		let group = '';
 		const renderer = (row) => {

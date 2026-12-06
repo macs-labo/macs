@@ -561,7 +561,7 @@ async function makeCropTree(selector, sql, onCheckCallback, options = {}) {
 				onCheckCallback(checked);
 			}, true);
 		}
-		console.log(sql);
+		console.log(sql.replace(/^\t+/gm, ''));
 		await _defaultCropTreeManager.init(sql, options);
 		return _defaultCropTreeManager;
 	}

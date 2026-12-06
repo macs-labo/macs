@@ -144,14 +144,14 @@ async function setupCropPest() {
 	const cropSwiper = document.querySelector('.crop-swiper').swiper;
 	await waiting(true, '病害虫リストを取得中...');
 	try{
-		const expandCropFlags = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(', ');
+		const expandCropColumns = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(', ');
 		const cropCondition = makeCropCondition(crops);
 		const cropAggColumns = crops.map(crop => `max(${normalizeColName(crop)}) as ${normalizeColName(crop)}`).join(',');
 		const cropMethodFlags = normalizeColName(crops.join(searchMethod));
 		const sql =`
 			drop table if exists t_cropTekiyo;
 			create temp table t_cropTekiyo as
-			with t_sakumotsu as (select sakumotsu, ${expandCropFlags} from m_sakumotsu left join sakuhojo using(idsaku)),
+			with t_sakumotsu as (select sakumotsu, ${expandCropColumns} from m_sakumotsu left join sakuhojo using(idsaku)),
 			t_tekiyo as (select * from tv_tsushoTekiyo where sakumotsu in (${cropCondition})),
 			t_byochu1 as (select idbyochu, byochu as byochu2, betsumei as byochuruby from m_byochu),
 			t_byochu2 as (select distinct ifnull(byochu, ifnull(mokuteki, hoho)) as byochu2 from m_tekiyo),
@@ -167,10 +167,8 @@ async function setupCropPest() {
 				select distinct idbyochu, byochu2, byochuruby from t_cropTekiyo where byochu not regexp '菌(\\)|による)'
 				union select idbyochu, byochu, byochuruby from t_gByochu order by idbyochu;
 		`;
-		console.log('${expandCropFlags} = {', expandCropFlags, '}');
-		console.log('${cropCondition} = {', cropCondition, '}');
-		console.log('${cropAggColumns} = {', cropAggColumns, '}');
-		console.log('${cropMethodFlags} = {', cropMethodFlags, '}');
+		const getVals = (...names) => names.map(name => `\${${name}} = { ${eval(name)} }`).join('\n');
+		console.log(getVals('expandCropColumns', 'cropCondition', 'cropAggColumns', 'cropMethodFlags'));
 
 		const sqlResult = db.exec(sql);
 
@@ -262,13 +260,8 @@ async function setupCropChem() {
 			)
 			select tsusho, gn_concat('|', format('%s:%s/%s/%s', sakumotsu, jiki, kaisu, hoho)) as tekiyo, keywords from t_tekiyo group by tsusho;
 		`;
-		console.log('${pestColFlags} = {', pestColFlags, '}');
-		console.log('${pestCondition} = {', pestCondition, '}');
-		console.log('${pestAggColumns} = {', pestAggColumns, '}');
-		console.log('${pestColumns} = {', pestColumns, '}');
-		console.log('${pestFlags} = {', pestFlags, '}');
-		console.log('${cropColumns} = {', cropColumns, '}');
-		console.log('${cropAggColumns} = {', cropAggColumns, '}');
+		const getVals = (...names) => names.map(name => `\${${name}} = { ${eval(name)} }`).join('\n');
+		console.log(getVals('pestColFlags', 'pestCondition', 'pestColumns', 'pestAggColumns', 'pestFlags', 'cropColumns', 'cropAggColumns', 'cropMethodFlags'));
 
 		const sqlResult = db.exec(sql);
 

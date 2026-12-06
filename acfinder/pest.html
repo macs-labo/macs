@@ -122,7 +122,7 @@ async function handleByochuSelection(selected) {
 				CREATE TEMP TABLE ttTekiyoByochu AS
 				select * from tv_tsushoTekiyo where tsusho in (select distinct tsusho from t_tekiyo where ${pestCond(selectedNames)});
 			`;
-			console.log(sql);
+			console.log(sql.replace(/^\t+/gm, ''));
 			try {
 				db.exec(sql);
 				// SQL実行後に一度スレッドを解放
@@ -222,7 +222,7 @@ async function executeSQLsetGrid(option) {
 	await waiting(true, 'データベース検索中');
 	try {
 		// クエリを実行
-		console.log(option.query);
+		console.log(option.query.replace(/^\t+/gm, ''));
 		let searchTime = -performance.now();
 		const result = db.exec(option.query);
 		searchTime += performance.now();
