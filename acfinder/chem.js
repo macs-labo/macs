@@ -19,10 +19,11 @@ class ChemListManager {
 
 	/**
 	 * UIの初期化
-	 * @param {Object} options { title: string, showCategory: boolean, autoSelect: boolean }
+	 * @param {Object} options { title: string, showCategory: boolean, autoSelect: boolean, placeholder: string }
 	 */
 	init(options = {}) {
 		if (!this.wrapper) return;
+		const placeholder = options.placeholder || '時期・方法・系統名等で絞込';
 		const showCategory = options.showCategory === true;
 		this.autoSelect = options.autoSelect === true;
 		this.idSuffix = this.wrapper.id || Math.random().toString(36).substr(2, 9);
@@ -37,7 +38,7 @@ class ChemListManager {
 				<option value="除草">草　除草剤</option>
 				<option value="成長調整|植調">調　植調剤</option>
 				<option value="肥料">肥　農薬肥料</option>
-				<option value="殺そ剤">鼠　殺そ剤</option>
+				<option value="殺そ">鼠　殺そ剤</option>
 				<option value="その他">他　その他</option>
 			</select>`;
 
@@ -45,7 +46,7 @@ class ChemListManager {
 			<h3>${this.title}</h3>
 			<form class="inputbar" onsubmit="return false">
 				${categoryHtml}
-				<input type="text" name="yakuzaiInput" placeholder="時期・方法・系統名等で絞込" autocomplete="on" />
+				<input type="text" name="yakuzaiInput" placeholder="${placeholder}" autocomplete="on" />
 				<button type="button" name="yakuzaiButton">${btnText}</button>
 			</form>
 			<div class="list-box no-swipe">
@@ -100,15 +101,20 @@ class ChemListManager {
 			this.filterInput.value = '';
 		}
 
-		if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
-		const visibleCount = this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
-		if (typeof waiting === 'function') await waiting(false);
+		// 絞り込み中に例外が起きても、表示と状態が残らないようにする
+		let visibleCount = 0;
+		try {
+			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
+			visibleCount = this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
 
-		if (this.filterButton && this.filterInput) {
-			this.filterButton.textContent = this.filterInput.value.trim() === '' ? defaultBtnText : '解除';
+			if (this.filterButton && this.filterInput) {
+				this.filterButton.textContent = this.filterInput.value.trim() === '' ? defaultBtnText : '解除';
+			}
+			if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
+		} finally {
+			if (typeof waiting === 'function') await waiting(false);
+			this.isFiltering = false;
 		}
-		if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
-		this.isFiltering = false;
 		// フィルタリング結果が 1 で、autoSelect オプションが true の場合、そのアイテムを自動選択
 		if (visibleCount === 1 && this.autoSelect) {
 			const selected = this.container.querySelector('.checkListItem:not(.hidden)>input');
@@ -174,9 +180,15 @@ class ChemListManager {
 	}
 
 	filter(inputText = '', catText = '') {
-		const filtersOrg = strconv(inputText.toHan().trim().replace(/\s+/g, ' '), 'c').split(' ').filter(Boolean);
-		const filtersHira = strNormalize(inputText).split(' ').filter(Boolean);
-		const filters = filtersOrg.map((val, i) => `${val}|${strconv(filtersHira[i], 'r') || val}`);
+		// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
+		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
+		const filtersOrg = inputText.toHan().trim().split(/\s+/).filter(Boolean);
+		// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
+		const filtersHira = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
+		const filters = filtersOrg.map((val, i) => {
+			const org = toRegExpSource(val, 'c');
+			return `${org}|${toRegExpSource(filtersHira[i] || val, 'r') || org}`;
+		});
 
 		let isNoData = true;
 		let visibleCount = 0;
@@ -206,7 +218,8 @@ class ChemListManager {
 			// カテゴリーマッチ判定
 			const matchesCat = catText === '' || !!item.dataset.info.match(new RegExp(catText));
 			// テキストマッチ判定 (AND検索)
-			const target = strconv(item.dataset.info);
+			// data-extra は文字絞込のみの対象(区分の判定には使わない)
+			const target = strconv(item.dataset.extra ? `${item.dataset.info}|${item.dataset.extra}` : item.dataset.info);
 			const matchesText = filters.length === 0 || filters.every(f => {
 				return !!target.match(new RegExp(f));
 			});

@@ -148,15 +148,19 @@ class PestListManager {
 			this.filterInput.value = '';
 		}
 
-		if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
-		this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
-		if (typeof waiting === 'function') await waiting(false);
+		// 絞り込み中に例外が起きても、表示と状態が残らないようにする
+		try {
+			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
+			this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
 
-		if (this.filterButton && this.filterInput) {
-			this.filterButton.textContent = this.filterInput.value.trim() === '' ? btnText : '解除';
+			if (this.filterButton && this.filterInput) {
+				this.filterButton.textContent = this.filterInput.value.trim() === '' ? btnText : '解除';
+			}
+			if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
+		} finally {
+			if (typeof waiting === 'function') await waiting(false);
+			this.isFiltering = false;
 		}
-		if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
-		this.isFiltering = false;
 	}
 
 	/**
@@ -255,17 +259,15 @@ class PestListManager {
 		pests = pests.replaceAll(',', ' ').replace(/\s+/g, ' ');
 
 		// checkedPests 及びチェックボックスの設定
-		const reArray = pests.toHan().split(' ').map(pest => new RegExp(pest, 'i'));
+		const reArray = pests.toHan().split(' ').filter(Boolean).map(pest => new RegExp(this._escapeRegExp(pest), 'i'));
 		this.checkedPests = [];
 		this.container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
 			cb.checked = false;
-			reArray.forEach(re => {
-				const target = ':' + cb.value.toHan() + ':';
-				if (target.match(re)) {
-					this.checkedPests.push({ id: cb.dataset.id, byochu: cb.value });
-					cb.checked = true;
-				}
-			});
+			const target = ':' + cb.value.toHan() + ':';
+			if (reArray.some(re => re.test(target))) {
+				this.checkedPests.push({ id: cb.dataset.id, byochu: cb.value });
+				cb.checked = true;
+			}
 		});
 		if (this.isGlobal) window.checkedPests = this.checkedPests;
 
@@ -278,14 +280,25 @@ class PestListManager {
 		await this._handleFilter();
 	}
 
+	_escapeRegExp(str) {
+		return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	}
+
+	// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
+	_toRegExpSource(term) {
+		return strconv(this._escapeRegExp(term), 'r');
+	}
+
 	/**
 	 * 絞り込み実行
 	 * @param {String} inputText 絞込文字列（空白区切り可）
 	 * @param {String} catId 区分ID
 	 */
 	filter(inputText = '', catId = '') {
-		const filterText = strNormalize(inputText, '|');
-		const reFilter = new RegExp(strconv(filterText, 'r'));
+		// 空白区切りの語ごとに変換してから OR で連結する
+		// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
+		const filterText = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean).map(term => this._toRegExpSource(term)).join('|');
+		const reFilter = new RegExp(filterText);
 
 		let isNoData = true;
 		this.container.querySelectorAll('.checkListItem').forEach(item => {

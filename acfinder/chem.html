@@ -135,10 +135,10 @@ async function setYakuzaiList(sql = '') {
 			`;
 		}
 		sql += `
-			with t_kihon as (select distinct bango, meisho, tsusho from t_chemTekiyo)
-			select distinct tsusho, bango, meisho, kws from t_kihon left join tsushoruby using(tsusho) left join kwlists using(bango) order by ruby;
+			with t_kihon as (select distinct bango, meisho, tsusho, seizaidokusei from t_chemTekiyo)
+			select distinct tsusho, bango, meisho, n_concat('|', seizaidokusei, kws) as kws from t_kihon left join tsushoruby using(tsusho) left join kwlists using(bango) order by ruby;
 		`;
-		console.log('薬剤リスト作成: ', sql);
+		console.log(sql.replace(/^\t+/gm, ''));
 		const sqlResult = db.exec(sql);
 
 		let chemsData = [];
@@ -161,13 +161,13 @@ async function setYakuzaiList(sql = '') {
 			if (group !== tsusho) {
 				group = tsusho;
 				groupItem = `
-					<div class="checkListItem" data-group data-info="${tsusho}|${info}" title="${tsusho}"><em>${tsusho}</em></div>
+					<div class="checkListItem" data-group data-info="${info}" title="${info}"><em>${tsusho}</em></div>
 				`;
 			}
 			const bango = row.bango;
 			const name = `${bango} ${row.meisho}`;
 			return `${groupItem}
-				<div class="checkListItem" data-info="${bango}|${tsusho}|${info}" title="${name}">
+				<div class="checkListItem" data-info="${bango}|${info}" title="${name}">
 					<input type="radio" name="chemSelect" value="${name}" id="${bango}"><label for="${bango}">${name}</label>
 				</div>
 			`;
@@ -248,20 +248,23 @@ async function searchCrop() {
 	title.classList.remove('hidden');
 
 	const expandCropFlags = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(',');
+	const cropCondition = makeCropCondition(crops);
 	const cropFlags = crops.map(crop => `max(${normalizeColName(crop)}) as ${normalizeColName(crop)}`).join(',');
 	const dropCols = crops.map(crop => `alter table t_chemTekiyo drop column ${normalizeColName(crop)}`).join(';\n');
+	const cropMethodFlags = normalizeColName(crops.join(searchMethod));
 	const sql = `
 		drop table if exists t_chemTekiyo;
 		create temp table t_chemTekiyo as
 		with t_sakumotsu as (select sakumotsu, ${expandCropFlags} from m_sakumotsu left join sakuhojo using(idsaku))
-		select * from tv_meishoTekiyo left join t_sakumotsu using(sakumotsu) where sakumotsu in (${makeCropCondition(crops)});
+		select * from tv_meishoTekiyo left join t_sakumotsu using(sakumotsu) where sakumotsu in (${cropCondition});
 		delete from t_chemTekiyo where bango not in (
 			with t_bango1 as (select bango, ${cropFlags} from t_chemTekiyo group by bango)
-			select bango from t_bango1 where ${normalizeColName(crops.join(searchMethod))}
+			select bango from t_bango1 where ${cropMethodFlags}
 		);
 		${dropCols};
 	`;
-	console.log('作物選択時の薬剤リスト', sql);
+	const getVals = (...names) => names.map(name => `\${${name}} = { ${eval(name)} }`).join('\n');
+	console.log(getVals('expandCropFlags', 'cropCondition', 'cropFlags', 'dropCols', 'cropMethodFlags'));
 	await setYakuzaiList(sql);
 }
 
@@ -306,7 +309,7 @@ window.addEventListener('DOMContentLoaded', async function() {
 	chemListManager = new ChemListManager('#selectYakuzai', (selected) => {
 		handleYakuzaiSelection(selected);
 	});
-	chemListManager.init({ title: '薬剤選択', showCategory: true, autoSelect: true });
+	chemListManager.init({ title: '薬剤選択', showCategory: true, autoSelect: true, placeholder: '成分名、系統名、RAC等で絞込' });
 
 	// 作物ツリーの生成とイベントハンドラ設定
 	const sql = `

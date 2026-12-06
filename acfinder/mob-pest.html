@@ -134,7 +134,7 @@ async function setupPestCrop() {
 			,t_idlist as (select n_concat(',','"'||substr(idsaku,1,2)||'00000000000000"','"'||substr(idsaku,1,4)||'000000000000"','"'||substr(idsaku,1,6)||'0000000000"','"'||substr(idsaku,1,8)||'00000000"','"'||substr(idsaku,1,12)||'0000"','"'||idsaku||'"') as idlist from t_idsaku)
 			select idsaku, class, ifnull(registered, 0) as toroku, sakumotsu, shukakubui, betsumei, ':'||replace(n_concat('、', strconv(sakumotsu, 'k'), strconv(betsumei, 'k'), ruby), '、', ':')||':' as keywords from m_sakumotsu left join t_idsaku using(idsaku) where idsaku MATCH (select '['||gn_concat(',',idlist)||']' from t_idlist);
 		`;
-		if (debug) console.log(cropTreeSql.replace(/^\t+/gm, ''));
+		console.log(cropTreeSql.replace(/^\t+/gm, ''));
 		pestCropManager = new CropTreeManager('#pestCropTree', onCheckPestCrop, false);
 		pestCropManager.init(cropTreeSql, { showSearchMethod: false });
 	} catch (e) {
@@ -160,19 +160,21 @@ async function setupPestChem() {
 	const pestSwiper = document.querySelector('.pest-swiper').swiper;
 	await waiting(true, '薬剤リストを作成中...');
 	try {
-		const cropFlags = crops.map(crop => `max(${normalizeColName(crop)}) as ${normalizeColName(crop)}`).join(',');
-		const expandCropFlags = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(', ');
+		const expandCropColumns = crops.map(crop => `(${expandCrops(crop)}) as ${normalizeColName(crop)}`).join(', ');
+		const cropCondition = makeCropCondition(crops);
+		const cropAggColumns = crops.map(crop => `max(${normalizeColName(crop)}) as ${normalizeColName(crop)}`).join(',');
+		const cropFlags = normalizeColName(crops.join(' and '));
 		// Step 2 で作成された ttTekiyoByochu を使用して薬剤を抽出
 		const sql = `
 			with t_sakumotsu as (
-				select sakumotsu, ${expandCropFlags} from m_sakumotsu left join sakuhojo using(idsaku)
+				select sakumotsu, ${expandCropColumns} from m_sakumotsu left join sakuhojo using(idsaku)
 			),
 			t_tekiyo1 as (
 				select * from ttTekiyobyochu left join t_sakumotsu using(sakumotsu)
-				where sakumotsu in (${makeCropCondition(crops)}) group by tsusho, sakumotsu
+				where sakumotsu in (${cropCondition}) group by tsusho, sakumotsu
 			),
-			t_tsusho as (select tsusho, ${cropFlags} from t_tekiyo1 group by tsusho),
-			t_tekiyo2 as (select * from t_tekiyo1 where tsusho in (select tsusho from t_tsusho where (${normalizeColName(crops.join(' and '))}))),
+			t_tsusho as (select tsusho, ${cropAggColumns} from t_tekiyo1 group by tsusho),
+			t_tekiyo2 as (select * from t_tekiyo1 where tsusho in (select tsusho from t_tsusho where (${cropFlags}))),
 			t_tekiyo3 as (select tsusho, sakumotsu,
 				gn_concat(',', iif(ifnull(jiki,'-')='-','時期無指定',jiki)) as jiki, gn_concat(',', iif(ifnull(kaisu,'-')='-','回数無指定',kaisu)) as kaisu, gn_concat(',', iif(ifnull(hoho,'-')='-','方法無指定',hoho)) as hoho,
 				n_concat('|', ifnull(seizaidokusei, '-'), shurui, n_concat('/', keito1, mid1, rem1), n_concat('/', keito2, mid2, rem2), n_concat('/', keito3, mid3, rem3), n_concat('/', keito4, mid4, rem4), n_concat('/', keito5, mid5, rem5), ruby) as keywords
@@ -180,7 +182,8 @@ async function setupPestChem() {
 			)
 			select tsusho, gn_concat('|', format('%s:%s/%s/%s', sakumotsu, jiki, kaisu, hoho)) as tekiyo, keywords from t_tekiyo3 group by tsusho;
 		`;
-		if (debug) console.log(sql.replace(/^\t+/gm, ''));
+		const getVals = (...names) => names.map(name => `\${${name}} = { ${eval(name)} }`).join('\n');
+		console.log(getVals('expandCropColumns', 'cropCondition', 'cropAggColumns', 'cropFlags'));
 
 		const sqlResult = db.exec(sql);
 

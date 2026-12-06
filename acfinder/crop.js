@@ -465,10 +465,18 @@ class CropTreeManager {
 		}
 	}
 
+	// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
+	_toRegExpSource(term) {
+		return strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'r');
+	}
+
 	_applyFilter(inputText) {
 		const tree = this.infiniteTree;
-		const filterText = strNormalize(inputText, '|');
-		const reFilter = new RegExp(strconv(filterText, 'r'));
+		// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
+		const terms = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
+		const filterText = terms.join('|');
+		// 空白区切りの語ごとに変換してから OR で連結する
+		const reFilter = new RegExp(terms.map(term => this._toRegExpSource(term)).join('|'));
 		const matchedNodes = new Set();
 
 		if (!filterText) {
@@ -553,7 +561,7 @@ async function makeCropTree(selector, sql, onCheckCallback, options = {}) {
 				onCheckCallback(checked);
 			}, true);
 		}
-		console.log(sql);
+		console.log(sql.replace(/^\t+/gm, ''));
 		await _defaultCropTreeManager.init(sql, options);
 		return _defaultCropTreeManager;
 	}
