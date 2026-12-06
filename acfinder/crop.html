@@ -165,7 +165,8 @@ async function searchCrop(skipPestUpdate = false) {
 			t_tsusho1 as (select tsusho, ${pestAggColumns}, ${cropColumns} from t_byochu left join t_cropTekiyo using(byochu2) group by tsusho, ${cropColumns}),
 			t_tsusho2 as (select tsusho, ${pestColumns}, ${cropAggColumns} from t_tsusho1 where (${pestFlags}) group by tsusho),
 			t_tsusho3 as (select tsusho from t_tsusho2 where (${cropMethodFlags})),
-			t_filtered_tekiyo as (select * from t_tsusho3 left join t_cropTekiyo using(tsusho))-- where (${pestCondition}))
+			t_filtered_tekiyo as (select * from t_tsusho3 left join t_cropTekiyo using(tsusho))
+			--t_filtered_tekiyo as (select * from t_tsusho3 left join t_cropTekiyo using(tsusho) where (${pestCondition}))
 		`;
 		console.log('${pestColFlags} = {', pestColFlags, '}');
 		console.log('${pestCondition} = {', pestCondition, '}');
