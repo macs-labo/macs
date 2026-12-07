@@ -955,57 +955,57 @@ function registerCustomFunctions() {
 		finalize: res => res
 	});
 
+	// maxusage(baisu) 集約関数 2026.12.7 追加
+	// baisu を渡すと希釈倍数は最高濃度、使用量は最大量の baisu 原文を返す
+	const amountPattern = /(\d[\d,]*(?:\.\d+)?)(?:\s*[～〜~]\s*(\d[\d,]*(?:\.\d+)?))?/;
+	const parseAmount = value => {
+		const match = value.match(amountPattern);
+		return match ? Number((match[2] || match[1]).replace(/,/g, '')) : null;
+	};
+	const getUsageAmount = value => {
+		const text = String(value);
+		let withoutParentheses = text;
+		let previous;
+		do {
+			previous = withoutParentheses;
+			withoutParentheses = withoutParentheses.replace(/\([^()]*\)|（[^（）]*）/g, '');
+		} while (withoutParentheses !== previous);
+
+		const amount = parseAmount(withoutParentheses);
+		if (amount !== null) return amount;
+
+		const afterUsageUnit = text.match(/(?:当り|当たり|あたり)(.*)$/);
+		if (afterUsageUnit) {
+			const usageAmount = parseAmount(afterUsageUnit[1]);
+			if (usageAmount !== null) return usageAmount;
+		}
+
+		const amounts = text.match(/\d[\d,]*(?:\.\d+)?(?:\s*[～〜~]\s*\d[\d,]*(?:\.\d+)?)?/g);
+		return amounts ? parseAmount(amounts[amounts.length - 1]) : null;
+	};
+	const re_type = /倍(\(|$)/;
+	const re_ratio = /.*?([\d\.]+)([～倍]).*/;
+	db.create_aggregate('MAXUSAGE', {
+		//init: () => '',
+		step: (ctx, val) => {
+			const ratioVal = val === '原液' ? '1倍' : val;
+			if (re_type.test(ratioVal)) {
+				const nCtx = !ctx ? '99999倍' : ctx === '原液' ? '1倍' : ctx;
+				const rCtx = nCtx.replace(re_ratio, '$1') * 1;
+				const rVal = ratioVal.replace(re_ratio, '$1') * 1;
+				return rVal < rCtx ? val : rCtx < rVal ? ctx : ratioVal < nCtx ? val : ctx;
+			}
+			if (!ctx) return val;
+			const nCtx = getUsageAmount(ctx);
+			const nVal = getUsageAmount(val);
+			if (nCtx === null || nVal === null) return val;
+			return nCtx > nVal ? ctx : nVal > nCtx ? val : String(ctx) > String(val) ? ctx : val;
+		},
+		finalize: res => res
+	});
+
 	console.log("User defined functions registered.");
 }
-
-// maxusage(baisu) 集約関数 2026.12.7 追加
-// baisu を渡すと希釈倍数は最高濃度、使用量は最大量の baisu 原文を返す
-const amountPattern = /(\d[\d,]*(?:\.\d+)?)(?:\s*[～〜~]\s*(\d[\d,]*(?:\.\d+)?))?/;
-const parseAmount = value => {
-	const match = value.match(amountPattern);
-	return match ? Number((match[2] || match[1]).replace(/,/g, '')) : null;
-};
-const getUsageAmount = value => {
-	const text = String(value);
-	let withoutParentheses = text;
-	let previous;
-	do {
-		previous = withoutParentheses;
-		withoutParentheses = withoutParentheses.replace(/\([^()]*\)|（[^（）]*）/g, '');
-	} while (withoutParentheses !== previous);
-
-	const amount = parseAmount(withoutParentheses);
-	if (amount !== null) return amount;
-
-	const afterUsageUnit = text.match(/(?:当り|当たり|あたり)(.*)$/);
-	if (afterUsageUnit) {
-		const usageAmount = parseAmount(afterUsageUnit[1]);
-		if (usageAmount !== null) return usageAmount;
-	}
-
-	const amounts = text.match(/\d[\d,]*(?:\.\d+)?(?:\s*[～〜~]\s*\d[\d,]*(?:\.\d+)?)?/g);
-	return amounts ? parseAmount(amounts[amounts.length - 1]) : null;
-};
-const re_type = /倍(\(|$)/;
-const re_ratio = /.*?([\d\.]+)([～倍]).*/;
-db.create_aggregate('MAXUSAGE', {
-	//init: () => '',
-	step: (ctx, val) => {
-		const ratioVal = val === '原液' ? '1倍' : val;
-		if (re_type.test(ratioVal)) {
-			const nCtx = !ctx ? '99999倍' : ctx === '原液' ? '1倍' : ctx;
-			const rCtx = nCtx.replace(re_ratio, '$1') * 1;
-			const rVal = ratioVal.replace(re_ratio, '$1') * 1;
-			return rVal < rCtx ? val : rCtx < rVal ? ctx : ratioVal < nCtx ? val : ctx;
-		}
-		if (!ctx) return val;
-		const nCtx = getUsageAmount(ctx);
-		const nVal = getUsageAmount(val);
-		if (nCtx === null || nVal === null) return val;
-		return nCtx > nVal ? ctx : nVal > nCtx ? val : String(ctx) > String(val) ? ctx : val;
-	},
-	finalize: res => res
-});
 
 //ローディング表示
 async function waiting(sw = true, msg = '', msg2 = '') {
