@@ -988,18 +988,19 @@ function registerCustomFunctions() {
 	db.create_aggregate('MAXUSAGE', {
 		//init: () => '',
 		step: (ctx, val) => {
-			const ratioVal = val === '原液' ? '1倍' : val;
-			if (re_type.test(ratioVal)) {
-				const nCtx = !ctx ? '99999倍' : ctx === '原液' ? '1倍' : ctx;
-				const rCtx = nCtx.replace(re_ratio, '$1') * 1;
-				const rVal = ratioVal.replace(re_ratio, '$1') * 1;
-				return rVal < rCtx ? val : rCtx < rVal ? ctx : ratioVal < nCtx ? val : ctx;
-			}
 			if (!ctx) return val;
-			const nCtx = getUsageAmount(ctx);
-			const nVal = getUsageAmount(val);
-			if (nCtx === null || nVal === null) return val;
-			return nCtx > nVal ? ctx : nVal > nCtx ? val : String(ctx) > String(val) ? ctx : val;
+			const nVal = val === '原液' ? '1倍' : val;
+			if (re_type.test(nVal)) { 
+				const nCtx = ctx === '原液' ? '1倍' : ctx;
+				const rCtx = nCtx.replace(re_ratio, '$1') * 1;
+				const rVal = nVal.replace(re_ratio, '$1') * 1;
+				return rVal < rCtx ? val : rCtx < rVal ? ctx : nVal < nCtx ? val : ctx;
+			} else {
+				const aCtx = getUsageAmount(ctx);
+				const aVal = getUsageAmount(val);
+				if (aCtx === null || aVal === null) return val;
+				return aCtx > aVal ? ctx : aVal > aCtx ? val : String(ctx) > String(val) ? ctx : val;
+			}
 		},
 		finalize: res => res
 	});
