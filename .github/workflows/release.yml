@@ -103,7 +103,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit. header.js and ZIP are already up to date."
           else
-            git commit -m "Release: Update appVer and add ${{ env.ZIP_FILENAME }}"
+            git commit -m "Auto update from Release: Update appVer and add ${{ env.ZIP_FILENAME }}"
             git push origin HEAD
           fi
 
