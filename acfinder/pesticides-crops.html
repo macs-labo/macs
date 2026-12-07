@@ -63,7 +63,7 @@ async function searchCrop() {
 	title.classList.remove('hidden');
 	let sql = `
 		select distinct
-			seizaiyoto, tsusho, seizaidokusei, hoho,
+			seizaiyoto, tsusho, seizaidokusei, hoho, maxusage(baisu) as baisu,
 	`;
 	crops.forEach(crop => {
 		//sql += `max(if(${expandCrops(crop)}, ${currentListing}, '')) as ${normalizeColName(crop)},\n`;
@@ -82,7 +82,7 @@ async function searchCrop() {
 			sakumotsu in (${makeCropCondition(crops)}) ${excludeCondition}
 		group by tsusho, hoho;
 	`;
-	//console.log(sql);
+	console.log(sql);
 	await waiting(true, 'データベース検索中');
 	try {
 		let searchTime = -performance.now();
