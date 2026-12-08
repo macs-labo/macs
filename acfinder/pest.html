@@ -97,7 +97,7 @@ function pestCond(selectedNames) {
 	if (selectedNames === '') return '';
 	const selectedPestCsv = selectedNames.map(item => `'${item}'`).join(',');
 	return `
-		':'||concat_ws(':', byochu, mokuteki)||':' MATCH (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedPestCsv}))
+		':'||d_concat(':', byochu, mokuteki)||':' MATCH (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedPestCsv}))
 	`;
 }
 

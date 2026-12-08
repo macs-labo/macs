@@ -853,7 +853,7 @@ async function showYakuzaiTekiyo(yakuzaiName) {
 	let results = [];
 	try {
 		// 薬剤の適用候補をすべて取得するためのSQL文をここに記述
-		// concat_ws は重複連結 mid1〜mid5 に同じ rac が含まれる場合に対応
+		// d_concat は重複連結 mid1〜mid5 に同じ rac が含まれる場合に対応
 		/*
 			--seibun1,
 			(ifnull((select seibun from tSeibun where ippanmei = seibun1),seibun1)),
@@ -877,14 +877,14 @@ async function showYakuzaiTekiyo(yakuzaiName) {
 			gn_concat('<br>',json_array(byochu)) as byochu,
 			gn_concat('<br>',json_array(mokuteki)) as mokuteki,
 			ifnullstr(jiki, '-') as jiki, ifnullstr(kaisu, '-') as kaisu, baisu, ekiryo, hoho, 
-			concat_ws('<br>', yuko1, yuko2, yuko3, yuko4, yuko5) as seibun,
-			concat_ws('<br>',kaisu1,kaisu2,kaisu3,kaisu4,kaisu5) as seibunkaisu,
-			concat_ws('<br>',
-				concat_ws('/',mid1,keito1,replace(rem1, 'FRAC系統名: ', ''), risk1),
-				concat_ws('/',mid2,keito2,replace(rem2, 'FRAC系統名: ', ''), risk2),
-				concat_ws('/',mid3,keito3,replace(rem3, 'FRAC系統名: ', ''), risk3),
-				concat_ws('/',mid4,keito4,replace(rem4, 'FRAC系統名: ', ''), risk4),
-				concat_ws('/',mid5,keito5,replace(rem5, 'FRAC系統名: ', ''), risk5)
+			d_concat('<br>', yuko1, yuko2, yuko3, yuko4, yuko5) as seibun,
+			d_concat('<br>',kaisu1,kaisu2,kaisu3,kaisu4,kaisu5) as seibunkaisu,
+			d_concat('<br>',
+				d_concat('/',mid1,keito1,replace(rem1, 'FRAC系統名: ', ''), risk1),
+				d_concat('/',mid2,keito2,replace(rem2, 'FRAC系統名: ', ''), risk2),
+				d_concat('/',mid3,keito3,replace(rem3, 'FRAC系統名: ', ''), risk3),
+				d_concat('/',mid4,keito4,replace(rem4, 'FRAC系統名: ', ''), risk4),
+				d_concat('/',mid5,keito5,replace(rem5, 'FRAC系統名: ', ''), risk5)
 			) as mid,
 			MAX(seizaiojas) as seizaiojas   -- 製剤の有機JAS・特栽の区分(t_tokusai: 全成分が有機JAS・特栽の対象の製剤だけ)
 			FROM t_tekiyo
@@ -953,14 +953,14 @@ async function getYakuzaiCandidates(yakuzaiName) {
 		gn_concat('<br>',json_array(byochu)) as byochu,
 		gn_concat('<br>',json_array(mokuteki)) as mokuteki,
 		ifnullstr(jiki, '-') as jiki, ifnullstr(kaisu, '-') as kaisu, baisu, ekiryo, hoho, 
-		concat_ws('<br>', MAX(yuko1), MAX(yuko2), MAX(yuko3), MAX(yuko4), MAX(yuko5)) as seibun,
-		concat_ws('<br>', MAX(kaisu1), MAX(kaisu2), MAX(kaisu3), MAX(kaisu4), MAX(kaisu5)) as seibunkaisu,
-		concat_ws('<br>',
-			concat_ws('/', MAX(mid1), MAX(keito1), replace(MAX(rem1), 'FRAC系統名: ', ''), MAX(risk1)),
-			concat_ws('/', MAX(mid2), MAX(keito2), replace(MAX(rem2), 'FRAC系統名: ', ''), MAX(risk2)),
-			concat_ws('/', MAX(mid3), MAX(keito3), replace(MAX(rem3), 'FRAC系統名: ', ''), MAX(risk3)),
-			concat_ws('/', MAX(mid4), MAX(keito4), replace(MAX(rem4), 'FRAC系統名: ', ''), MAX(risk4)),
-			concat_ws('/', MAX(mid5), MAX(keito5), replace(MAX(rem5), 'FRAC系統名: ', ''), MAX(risk5))
+		d_concat('<br>', MAX(yuko1), MAX(yuko2), MAX(yuko3), MAX(yuko4), MAX(yuko5)) as seibun,
+		d_concat('<br>', MAX(kaisu1), MAX(kaisu2), MAX(kaisu3), MAX(kaisu4), MAX(kaisu5)) as seibunkaisu,
+		d_concat('<br>',
+			d_concat('/', MAX(mid1), MAX(keito1), replace(MAX(rem1), 'FRAC系統名: ', ''), MAX(risk1)),
+			d_concat('/', MAX(mid2), MAX(keito2), replace(MAX(rem2), 'FRAC系統名: ', ''), MAX(risk2)),
+			d_concat('/', MAX(mid3), MAX(keito3), replace(MAX(rem3), 'FRAC系統名: ', ''), MAX(risk3)),
+			d_concat('/', MAX(mid4), MAX(keito4), replace(MAX(rem4), 'FRAC系統名: ', ''), MAX(risk4)),
+			d_concat('/', MAX(mid5), MAX(keito5), replace(MAX(rem5), 'FRAC系統名: ', ''), MAX(risk5))
 		) as mid
 		FROM t_tekiyo
 		WHERE tsusho = '${yakuzaiName}' AND sakumotsu IN (${currentSakumotsu})

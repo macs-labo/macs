@@ -33,7 +33,7 @@ CREATE TEMP VIEW kihon AS
 SELECT DISTINCT
   bango, shurui, meisho, tsusho, ryakusho, s.dokusei AS seizaidokusei, zaikei, k.yoto AS seizaiyoto,
   kongo, a.ippanmei AS ippanmei, a.seibun AS seibun, iso, nodo, d.dokusei AS dokusei, jogai, d.yoto AS yoto,
-  concat_ws('・',
+  d_concat('・',
     (select koka from koka where koka.kokaid = b.kokaid & 3),
     (select koka from koka where koka.kokaid = b.kokaid & 4),
     (select koka from koka where koka.kokaid = b.kokaid & 8),

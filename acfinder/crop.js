@@ -740,7 +740,8 @@ async function setupCropTree(containerSelector = '#cropTree', callback = (typeof
 
 // 検索除外薬剤セレクタ設置
 function makeExcludeSelector(containerSelector = '#excluder', callback = (typeof searchCrop === 'function' ? searchCrop : null), treeSelector = '#cropTree') {
-	const defaultIndex = parseInt(localStorage.getItem('excludeIndex')) || 1;
+	const stored = parseInt(localStorage.getItem('excludeIndex'));
+	const defaultIndex = Number.isNaN(stored) ? 1 : stored;
 	const options = [
 		{ value: "", text: 'なし' },
 		{ value: "and n_concat('、', hoho, basho) not regexp \'倉庫|貯蔵|気密|天幕|サイロ'", text: '貯蔵時燻蒸剤' },
