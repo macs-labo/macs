@@ -783,28 +783,43 @@ function likeInJson(value, jsonOrPattern) {
 	return likeInCore(value, patterns);
 }
 
-function nConcatCore(con, args) {
-	if (con === null || con === '') throw 'Invalid argument to function n_concat(): first argument is not allowed null or empty string';
-	const recon = preg_quote(con);
+// スカラー：d_concat
+function dConcatCore(con, args) {
+	if (con === null) return null;
 	let res = '';
+	let first = true;
+	let hasNonNull = false;
+
 	for (const arg of args) {
-		if (arg === null || arg === '') continue;
-		for (const s of arg.split(con)) {
-			const re = new RegExp(`(^|${recon})${preg_quote(s)}(${recon}|$)`);
-			if (!res.match(re)) res += res ? con + s : s;
-		}
+		if (arg === null) continue;
+		hasNonNull = true;
+		if (arg === '') continue;
+		res += first ? arg : con + arg;
+		first = false;
 	}
-	return res;
+	return hasNonNull ? res : null;
 }
 
-function dConcatCore(con, args) {
-	if (con === null || con === '') throw 'Invalid argument to function d_concat(): first argument is not allowed null or empty string';
-	let res = '';
+// スカラー：n_concat
+function nConcatCore(con, args) {
+	if (con === null) return null;
+	if (con === '') return dConcatCore('', args);
+
+	const set = new Set();
+	let hasNonNull = false;
+
 	for (const arg of args) {
-		if (arg === null || arg === '') continue;
-		res += res ? con + arg : arg;
+		if (arg === null) continue;
+		hasNonNull = true;
+		if (arg === '') continue;
+		const str = String(arg);
+		if (str.includes(con)) {
+			for (const s of str.split(con)) set.add(s);
+		} else {
+			set.add(str);
+		}
 	}
-	return res;
+	return hasNonNull ? Array.from(set).join(con) : null;
 }
 
 function jsonToArray(jsonStr) {
@@ -919,40 +934,50 @@ function registerCustomFunctions() {
 	// D_CONCAT: 3引数以上(可変長スカラー: nArg = -4)
 	db.create_function('D_CONCAT', (con, ...args) => dConcatCore(con, args), -4);
 
-	// ACFinder 互換 aggregate concat 名称は gn_concat に変更
-	db.create_aggregate('GN_CONCAT', {
-		init: () => '',
-		step: (res, con, col) => {
-			if (con === null || con === '') {
-				throw 'Invalid argument to function gn_concat(): first argument is not allowed null or empty string';
-			} else if (col !== null && col !== '') {
-				const recon = preg_quote(con);
-				let pats = col.split(con);
-				for (const s of pats) {
-					let pat = preg_quote(s);
-					//console.log(pat);
-					let re = new RegExp(`(^|${recon})${pat}(${recon}|$)`);
-					//console.log(re);
-					if (!res.match(re)) res += res ? con + s : s;
-				}
-			}
-			return res;
-		},
-		finalize: res => res
-	});
-
 	// ACFinder 互換 aggregate concat2 名称は gd_concat に変更
 	db.create_aggregate('GD_CONCAT', {
-		init: () => '',
-		step: (res, con, col) => {
-			if (con === null || con === '') {
-				throw 'Invalid argument to function gd_concat(): first argument is not allowed null or empty string';
-			} else {
-			  res += col === null || col === '' ? '' : res ? con + col : col;
+		init: () => ({ con: undefined, res: '', first: true, hasNonNull: false }),
+		step: (ctx, con, col) => {
+			if (ctx.con === undefined) ctx.con = con;
+			if (ctx.con === null) return ctx;
+			if (col !== null) {
+				ctx.hasNonNull = true;
+				if (col !== '') {
+					ctx.res += ctx.first ? col : ctx.con + col;
+					ctx.first = false;
+				}
 			}
-			return res;
+			return ctx;
 		},
-		finalize: res => res
+		finalize: ctx => {
+			if (ctx.con === null || ctx.con === undefined || !ctx.hasNonNull) return null;
+			return ctx.res;
+		}
+	});
+
+	// ACFinder 互換 aggregate concat 名称は gn_concat に変更（Set による高速化版）
+	db.create_aggregate('GN_CONCAT', {
+		init: () => ({ con: undefined, set: new Set(), hasNonNull: false }),
+		step: (ctx, con, col) => {
+			if (ctx.con === undefined) ctx.con = con;
+			if (ctx.con === null) return ctx;
+			if (col !== null) {
+				ctx.hasNonNull = true;
+				if (col !== '') {
+					const str = String(col);
+					if (ctx.con !== '' && str.includes(ctx.con)) {
+						for (const s of str.split(ctx.con)) ctx.set.add(s);
+					} else {
+						ctx.set.add(str);
+					}
+				}
+			}
+			return ctx;
+		},
+		finalize: ctx => {
+			if (ctx.con === null || ctx.con === undefined || !ctx.hasNonNull) return null;
+			return Array.from(ctx.set).join(ctx.con);
+		}
 	});
 
 	// maxusage(baisu) 集約関数 2026.12.7 追加（2026.12.8 キャッシュ高速化版）
