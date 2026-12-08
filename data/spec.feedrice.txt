@@ -75,7 +75,7 @@ insert into spec.feedrice values("テトラニリプロール粒剤","殺虫剤",1,1,1,0,NULL,
 insert into spec.feedrice values("テブフェノジド水和剤","殺虫剤",1,1,1,1,NULL,NULL,NULL,NULL); --2022.12籾追加
 insert into spec.feedrice values("テブフェノジド粉剤","殺虫剤",1,1,1,1,NULL,NULL,NULL,NULL); --2022.01wcs追加、2022.12籾追加(「ロムダン粉剤DL」有り)
 --insert into spec.feedrice values("テブフェノジド・ブプロフェジン水和剤","殺虫剤",1,1,1,0,NULL,NULL,NULL,NULL); --2022.12削除
-insert into spec.feedrice values("トリフルメゾピリム水和剤","殺虫剤",1,1,1,0,NULL,NULL,NULL,"ただし、灌水に限る。"); --2024.03wcs追加
+insert into spec.feedrice values("トリフルメゾピリム水和剤","殺虫剤",1,1,1,0,NULL,NULL,"hoho like '%灌注%'","ただし、灌注に限る。"); --2024.03wcs追加
 insert into spec.feedrice values("トリフルメゾピリム粒剤","殺虫剤",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01WCS追加
 --insert into spec.feedrice values("ニテンピラム水溶剤","殺虫剤",1,1,1,1,NULL,NULL,NULL,NULL); --2021.01削除
 --insert into spec.feedrice values("ニテンピラム粉剤","殺虫剤",1,1,0,1,NULL,NULL,NULL,NULL); --2021.01削除
@@ -153,7 +153,7 @@ insert into spec.feedrice values("ピロキロン粒剤","殺菌剤",1,1,1,0,NULL,NULL,NUL
 --insert into spec.feedrice values("フェノキサニル粉剤","殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2024.03wcs削除(本剤がないため)
 --insert into spec.feedrice values("フェノキサニルマイクロカプセル剤","殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01削除
 insert into spec.feedrice values("フェリムゾン水和剤","殺菌剤",1,1,0,1,NULL,NULL,NULL,NULL);
-insert into spec.feedrice values("フェリムゾン・フサライド水和剤","殺菌剤",1,1,1,0,NULL,NULL,"(tsusho like '%ゾル' or tsusho like '%フロアブル') or (baisu in('8倍','30倍','300倍','1000倍')","ゾル剤及びフロアブル剤の希釈倍数8倍、30倍、300倍及び1000倍の使用方法に限る"); --2020.01変更
+insert into spec.feedrice values("フェリムゾン・フサライド水和剤","殺菌剤",1,1,1,0,NULL,NULL,"(tsusho like '%ゾル' or tsusho like '%フロアブル') or (baisu in('8倍','30倍','300倍','1000倍'))","ゾル剤及びフロアブル剤の希釈倍数8倍、30倍、300倍及び1000倍の使用方法に限る"); --2020.01変更
 insert into spec.feedrice values("フェリムゾン・フサライド粉剤","殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01WCS追加
 insert into spec.feedrice values("フサライド水和剤","殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2022.12制限解除
 --insert into spec.feedrice values("フサライド・フルトラニル水和剤","殺菌剤",1,1,1,0,NULL,NULL,"baisu = '1000～1500培'","希釈倍数1000～1500倍の使用方法に限る"); -- 2018.12変更
@@ -551,7 +551,7 @@ insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンゾフェナッ
 insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンゾフェナップ粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2017.12追加
 --insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンフレセート水和剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL); --2018.12追加、2024.03wcs削除
 insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンフレセート粒剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL); --2016.09追加
-insert into spec.feedrice values("ピラゾキシフェン・プレチラクロール粒剤","除草剤",1,0,1,0,"ピラゾキシフェン","6",NULL,"ただし、ピラゾキシフェン含有量が6％(以下)の製剤に限る");
+insert into spec.feedrice values("ピラゾキシフェン・プレチラクロール粒剤","除草剤",1,0,1,0,"ピラゾキシフェン","6",NULL,"ただし、ピラゾキシフェン含有量が6.0％以下の製剤に限る");
 insert into spec.feedrice values("ピラゾキシフェン・ベンゾビシクロン粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2016.09追加
 insert into spec.feedrice values("ピラゾスルフロンエチル粒剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("ピラゾスルフロンエチル・ピリフタリド・プレチラクロール・メソトリオン粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2016.09追加、2021.01wcs直播追加
