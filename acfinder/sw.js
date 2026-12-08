@@ -1,4 +1,4 @@
-const CACHE_NAME = 'acfinder-assets-v6.41r4'; // バージョンを上げる
+const CACHE_NAME = 'acfinder-assets-v6.41r5'; // バージョンを上げる
 const ASSETS_TO_CACHE = [
 	'./crop.html',
 	'./pest.html',

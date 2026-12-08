@@ -128,7 +128,7 @@ async function setupPestCrop() {
 			CREATE TEMP TABLE ttTekiyoByochu AS
 			select * from tv_tsushoTekiyo where tsusho in
 			(select distinct tsusho from t_tekiyo where
-				':'||concat_ws(':', replace(byochu, '、', ':'), mokuteki)||':' MATCH (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedByochuCsv}))
+				':'||d_concat(':', replace(byochu, '、', ':'), mokuteki)||':' MATCH (select json_group_array('%:'||byochu||'%') from m_byochu where byochu in (${selectedByochuCsv}))
 			);
 			with t_idsaku as (select distinct idsaku, 1 as registered from ttTekiyoByochu left join m_sakumotsu using(sakumotsu) where sakumotsu not like '%除く%' order by idsaku)
 			,t_idlist as (select n_concat(',','"'||substr(idsaku,1,2)||'00000000000000"','"'||substr(idsaku,1,4)||'000000000000"','"'||substr(idsaku,1,6)||'0000000000"','"'||substr(idsaku,1,8)||'00000000"','"'||substr(idsaku,1,12)||'0000"','"'||idsaku||'"') as idlist from t_idsaku)
