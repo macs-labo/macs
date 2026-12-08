@@ -58,28 +58,63 @@ async function searchCrop() {
 		});
 		return;
 	}
-	const crops = checkedCrops.map(item => item.sakumotsu); // checkedCrops から作物だけの配列を取り出し
+	const crops = checkedCrops.map(item => item.sakumotsu);
 	title.innerHTML = crops.join(' | ');
 	title.classList.remove('hidden');
-	let sql = `
-		select distinct
-			seizaiyoto, tsusho, seizaidokusei, hoho, maxusage(baisu) as baisu,
-	`;
-	crops.forEach(crop => {
-		//sql += `max(if(${expandCrops(crop)}, ${currentListing}, '')) as ${normalizeColName(crop)},\n`;
-		// 同じ薬剤・使用方法に登録が複数ある場合は、すべて ' | ' 区切りで表示する(重複は gn_concat が除く)
-		sql += `gn_concat(' | ', if(${expandCrops(crop)}, ${currentListing}, '')) as ${normalizeColName(crop)},\n`;
-	});
-	sql += `
-			gn_concat(', ',  n_concat('/', byochu, mokuteki)) as byochu,
+
+	const cropColNames = crops.map(crop => normalizeColName(crop));
+	const expandCropColumns = crops
+		.map((crop, i) => `(${expandCrops(crop)}) as ${cropColNames[i]}`)
+		.join(', ');
+
+	// 選択作物ごとに (tsusho, hoho) 単位で集約し、baisu を maxusage(baisu) にまとめる
+	const cropUnionSql = crops.map((crop, i) => `
+		select
+			seizaiyoto, tsusho, seizaidokusei, hoho,
+			'${crop}' as target_crop,
+			gn_concat(', ', jiki) as jiki,
+			gn_concat(', ', kaisu) as kaisu,
+			maxusage(baisu) as baisu,
+			gn_concat(', ', n_concat('/', byochu, mokuteki)) as byochu,
 			seibun1, kaisu1, mid1, keito1, rem1, risk1,
 			seibun2, kaisu2, mid2, keito2, rem2, risk2,
 			seibun3, kaisu3, mid3, keito3, rem3, risk3,
 			seibun4, kaisu4, mid4, keito4, rem4, risk4,
 			seibun5, kaisu5, mid5, keito5, rem5, risk5,
 			kongo, shurui, zaikei, seizaikoka, seizaiojas
-		from tv_tsushoTekiyo left join m_sakumotsu using(sakumotsu) left join sakuhojo using(idsaku) where
-			sakumotsu in (${makeCropCondition(crops)}) ${excludeCondition}
+		from t_base
+		where ${cropColNames[i]}
+		group by tsusho, hoho
+	`).join('\n\t\tunion all\n');
+
+	const cropColsSql = crops
+		.map((crop, i) => `gn_concat(' | ', if(target_crop = '${crop}', ${currentListing}, '')) as ${cropColNames[i]}`)
+		.join(',\n\t\t\t');
+
+	const sql = `
+		with t_sakumotsu as (
+			select sakumotsu, ${expandCropColumns}
+			from m_sakumotsu left join sakuhojo using(idsaku)
+		),
+		t_base as (
+			select tv_tsushoTekiyo.*, ${cropColNames.join(', ')}
+			from tv_tsushoTekiyo left join t_sakumotsu using(sakumotsu)
+			where sakumotsu in (${makeCropCondition(crops)}) ${excludeCondition}
+		),
+		t_crop_agg as (
+			${cropUnionSql}
+		)
+		select
+			seizaiyoto, tsusho, seizaidokusei, hoho,
+			${cropColsSql},
+			gn_concat(', ', byochu) as byochu,
+			seibun1, kaisu1, mid1, keito1, rem1, risk1,
+			seibun2, kaisu2, mid2, keito2, rem2, risk2,
+			seibun3, kaisu3, mid3, keito3, rem3, risk3,
+			seibun4, kaisu4, mid4, keito4, rem4, risk4,
+			seibun5, kaisu5, mid5, keito5, rem5, risk5,
+			kongo, shurui, zaikei, seizaikoka, seizaiojas
+		from t_crop_agg
 		group by tsusho, hoho;
 	`;
 	console.log(sql);
