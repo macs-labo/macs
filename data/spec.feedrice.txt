@@ -6,8 +6,8 @@ insert or replace into spec.info (item, value) values ('momi', '2024.2.20 5ÁˆÀ‘
 drop table if exists spec.feedrice;
 create table spec.feedrice (shurui varchar, yoto varchar, ishoku integer, chokuha integer, ine integer, momi integer, jogaiseibun varchar, jogainodo varchar, jogaisiki varchar, biko varchar);
 begin transaction;
-insert into spec.feedrice values("BPMC“ûÜ","E’Ü",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcsíœ(ƒoƒbƒT‚Ì’PÜ‚ª‚È‚¢‚½‚ß)
-insert into spec.feedrice values("BPMC•²Ü","E’Ü",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcsíœ(ƒoƒbƒT‚Ì’PÜ‚ª‚È‚¢‚½‚ß)
+--insert into spec.feedrice values("BPMC“ûÜ","E’Ü",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcsíœ(ƒoƒbƒT‚Ì’PÜ‚ª‚È‚¢‚½‚ß)
+--insert into spec.feedrice values("BPMC•²Ü","E’Ü",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcsíœ(ƒoƒbƒT‚Ì’PÜ‚ª‚È‚¢‚½‚ß)
 insert into spec.feedrice values("BPMCEMEP•²Ü","E’Ü",1,1,1,0,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("BPMCEPAP•²Ü","E’Ü",1,1,0,1,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("PAP“ûÜ","E’Ü",1,1,0,1,NULL,NULL,NULL,NULL);
@@ -109,7 +109,7 @@ insert into spec.feedrice values("ƒCƒ\ƒ`ƒAƒjƒ‹…˜aÜ","E‹ÛÜ",1,1,1,0,NULL,NULL
 insert into spec.feedrice values("ƒCƒ\ƒ`ƒAƒjƒ‹—±Ü","E‹ÛÜ",1,1,1,1,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ“…˜aÜ","E‹ÛÜ",1,1,1,1,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ““ûÜ","E‹ÛÜ",1,1,1,1,NULL,NULL,NULL,NULL);
-insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ“•²Ü","E‹ÛÜ",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcsíœ(ƒtƒWƒƒ“•²Ü‚ª‚È‚¢‚½‚ß)
+--insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ“•²Ü","E‹ÛÜ",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcsíœ(ƒtƒWƒƒ“•²Ü‚ª‚È‚¢‚½‚ß)
 insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ“•²—±Ü","E‹ÛÜ",1,1,1,1,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ“—±Ü","E‹ÛÜ",1,1,1,1,NULL,NULL,NULL,NULL);
 --insert into spec.feedrice values("ƒCƒ\ƒvƒƒ`ƒIƒ‰ƒ“EƒsƒƒLƒƒ“—±Ü","E‹ÛÜ",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01íœ
@@ -153,7 +153,7 @@ insert into spec.feedrice values("ƒsƒƒLƒƒ“—±Ü","E‹ÛÜ",1,1,1,0,NULL,NULL,NUL
 --insert into spec.feedrice values("ƒtƒFƒmƒLƒTƒjƒ‹•²Ü","E‹ÛÜ",1,1,1,0,NULL,NULL,NULL,NULL); --2024.03wcsíœ(–{Ü‚ª‚È‚¢‚½‚ß)
 --insert into spec.feedrice values("ƒtƒFƒmƒLƒTƒjƒ‹ƒ}ƒCƒNƒƒJƒvƒZƒ‹Ü","E‹ÛÜ",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01íœ
 insert into spec.feedrice values("ƒtƒFƒŠƒ€ƒ]ƒ“…˜aÜ","E‹ÛÜ",1,1,0,1,NULL,NULL,NULL,NULL);
-insert into spec.feedrice values("ƒtƒFƒŠƒ€ƒ]ƒ“EƒtƒTƒ‰ƒCƒh…˜aÜ","E‹ÛÜ",1,1,1,0,NULL,NULL,"(tusho like '%ƒ]ƒ‹' or '%ƒtƒƒAƒuƒ‹') or (baisu in('8”{','30”{','300”{','1000”{')","ƒ]ƒ‹Ü‹y‚ÑƒtƒƒAƒuƒ‹Ü‚ÌŠóß”{”8”{A30”{A300”{‹y‚Ñ1000”{‚Ìg—p•û–@‚ÉŒÀ‚é"); --2020.01•ÏX
+insert into spec.feedrice values("ƒtƒFƒŠƒ€ƒ]ƒ“EƒtƒTƒ‰ƒCƒh…˜aÜ","E‹ÛÜ",1,1,1,0,NULL,NULL,"(tsusho like '%ƒ]ƒ‹' or tsusho like '%ƒtƒƒAƒuƒ‹') or (baisu in('8”{','30”{','300”{','1000”{')","ƒ]ƒ‹Ü‹y‚ÑƒtƒƒAƒuƒ‹Ü‚ÌŠóß”{”8”{A30”{A300”{‹y‚Ñ1000”{‚Ìg—p•û–@‚ÉŒÀ‚é"); --2020.01•ÏX
 insert into spec.feedrice values("ƒtƒFƒŠƒ€ƒ]ƒ“EƒtƒTƒ‰ƒCƒh•²Ü","E‹ÛÜ",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01WCS’Ç‰Á
 insert into spec.feedrice values("ƒtƒTƒ‰ƒCƒh…˜aÜ","E‹ÛÜ",1,1,1,0,NULL,NULL,NULL,NULL); --2022.12§ŒÀ‰ğœ
 --insert into spec.feedrice values("ƒtƒTƒ‰ƒCƒhEƒtƒ‹ƒgƒ‰ƒjƒ‹…˜aÜ","E‹ÛÜ",1,1,1,0,NULL,NULL,"baisu = '1000`1500”|'","Šóß”{”1000`1500”{‚Ìg—p•û–@‚ÉŒÀ‚é"); -- 2018.12•ÏX
@@ -384,7 +384,7 @@ insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒNƒƒƒvƒƒbƒvEƒxƒ“ƒXƒ‹ƒt
 insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒWƒƒ^ƒƒgƒŠƒ“Eƒsƒ‰ƒ]ƒXƒ‹ƒtƒƒ“ƒGƒ`ƒ‹Eƒxƒ“ƒ]ƒrƒVƒNƒƒ“…˜aÜ","œ‘Ü",1,0,1,0,NULL,NULL,NULL,NULL); --2017.12’Ç‰Á
 insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒWƒƒ^ƒƒgƒŠƒ“Eƒsƒ‰ƒ]ƒXƒ‹ƒtƒƒ“ƒGƒ`ƒ‹Eƒxƒ“ƒ]ƒrƒVƒNƒƒ“—±Ü","œ‘Ü",1,1,1,0,NULL,NULL,NULL,NULL); --2017.12’Ç‰Á
 insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒeƒtƒŠƒ‹ƒgƒŠƒIƒ“…˜aÜ","œ‘Ü",1,1,1,0,NULL,NULL,NULL,NULL); --2016.09’Ç‰Á
-insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒeƒtƒŠƒ‹ƒgƒŠƒIƒ“—±Ü","œ‘Ü",1,1,1,0,"ƒIƒLƒTƒWƒNƒƒƒzƒ“","2.0%","baisu like '%¬•ï‘•(ƒpƒbƒN)10ŒÂ(300g)%","—LŒø¬•ªŠÜ—L—Ê‚ªƒIƒLƒTƒWƒNƒƒƒzƒ“2.0%‚Åg—p—Ê‚ª¬•ï‘•iƒpƒbƒNj10ŒÂi300g j/10a‚Å‚ ‚é‚à‚Ì‚ÉŒÀ‚é"); --2016.09’Ç‰Á
+insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒeƒtƒŠƒ‹ƒgƒŠƒIƒ“—±Ü","œ‘Ü",1,1,1,0,"ƒIƒLƒTƒWƒNƒƒƒzƒ“","2.0%","baisu like '%¬•ï‘•(ƒpƒbƒN)10ŒÂ(300g)%'","—LŒø¬•ªŠÜ—L—Ê‚ªƒIƒLƒTƒWƒNƒƒƒzƒ“2.0%‚Åg—p—Ê‚ª¬•ï‘•(ƒpƒbƒN)10ŒÂ(300g)/10a‚Å‚ ‚é‚à‚Ì‚ÉŒÀ‚é"); --2016.09’Ç‰Á
 insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒeƒtƒŠƒ‹ƒgƒŠƒIƒ“Eƒsƒ‰ƒNƒƒjƒ‹…˜aÜ","œ‘Ü",1,1,1,0,NULL,NULL,NULL,NULL); --2018.12’¼”d’Ç‰Á
 insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒeƒtƒŠƒ‹ƒgƒŠƒIƒ“Eƒsƒ‰ƒNƒƒjƒ‹—±Ü","œ‘Ü",1,1,1,0,NULL,NULL,NULL,NULL); --2018.12ˆÚA’Ç‰Á
 insert into spec.feedrice values("ƒIƒLƒTƒWƒNƒƒƒzƒ“EƒeƒtƒŠƒ‹ƒgƒŠƒIƒ“Eƒuƒƒ‚ƒuƒ`ƒh…˜aÜ","œ‘Ü",1,0,1,0,NULL,NULL,NULL,NULL); --2018.12’Ç‰Á
