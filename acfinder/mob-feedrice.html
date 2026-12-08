@@ -152,8 +152,8 @@ function initFeedTab() {
 		drop table if exists t_feedTsusho;
 		create temp table t_feedTsusho as
 		with t_tsusho as (select distinct tsusho, a.yoto as yoto, ishoku, chokuha, ine, momi, jogaiseibun, jogainodo, biko from feedrice as a left join m_kihon using(shurui)),
-		t_nodo as (select distinct tsusho, ippanmei, extnum('%', nodo) as nodo from kihon where tsusho in (select tsusho from t_tsusho))
-		select * from t_tsusho where tsusho not in (select distinct tsusho from t_tsusho left join t_nodo using(tsusho) where ippanmei = jogaiseibun and nodo > jogainodo);
+		t_nodo as (select distinct tsusho, ippanmei, nodo from kihon where tsusho in (select tsusho from t_tsusho))
+		select * from t_tsusho where tsusho not in (select distinct tsusho from t_tsusho left join t_nodo using(tsusho) where ippanmei = jogaiseibun and if(instr(jogainodo, '%'), nodo != jogainodo, cast(nodo as double) > cast(jogainodo as double)));
 	`;
 	db.exec(sql);
 
