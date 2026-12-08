@@ -4,7 +4,7 @@ insert or replace into spec.info (item, value) values ('feedrice', '2024.3.8');
 insert or replace into spec.info (item, value) values ('wcs', '2024.2.20 5畜産第2444号');
 insert or replace into spec.info (item, value) values ('momi', '2024.2.20 5消安第6726号 5畜産第2443号 5農産第4251号');
 drop table if exists spec.feedrice;
-create table spec.feedrice (shurui varchar, yoto varchar, ishoku integer, chokuha integer, ine integer, momi integer, jogaiseibun varchar, jogainodo real, jogaisiki varchar, biko varchar);
+create table spec.feedrice (shurui varchar, yoto varchar, ishoku integer, chokuha integer, ine integer, momi integer, jogaiseibun varchar, jogainodo varchar, jogaisiki varchar, biko varchar);
 begin transaction;
 insert into spec.feedrice values("BPMC乳剤","殺虫剤",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcs削除(バッサの単剤がないため)
 insert into spec.feedrice values("BPMC粉剤","殺虫剤",1,1,0,1,NULL,NULL,NULL,NULL); --2024.03wcs削除(バッサの単剤がないため)
@@ -69,7 +69,7 @@ insert into spec.feedrice values("スルホキサフロル水和剤","殺虫剤",1,1,1,1,NULL,
 insert into spec.feedrice values("スルホキサフロル粉剤","殺虫剤",1,1,1,1,NULL,NULL,NULL,NULL); --2022.12追加
 insert into spec.feedrice values("チアクロプリド粒剤","殺虫剤",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01WCS追加
 insert into spec.feedrice values("チアメトキサム水和剤","殺虫剤",1,1,0,1,NULL,NULL,NULL,NULL);
-insert into spec.feedrice values("チアメトキサム粒剤","殺虫剤",1,1,1,0,"チアメトキサム",2,NULL,"有効成分含有量が2.0%以下の農薬に限る");
+insert into spec.feedrice values("チアメトキサム粒剤","殺虫剤",1,1,1,0,"チアメトキサム","2.0",NULL,"有効成分含有量が2.0%以下の農薬に限る");
 insert into spec.feedrice values("テトラニリプロール水和剤","殺虫剤",1,1,1,0,NULL,NULL,NULL,NULL); --2021.01wcs追加
 insert into spec.feedrice values("テトラニリプロール粒剤","殺虫剤",1,1,1,0,NULL,NULL,NULL,NULL); --2021.01wcs追加
 insert into spec.feedrice values("テブフェノジド水和剤","殺虫剤",1,1,1,1,NULL,NULL,NULL,NULL); --2022.12籾追加
@@ -283,7 +283,7 @@ insert into spec.feedrice values("スピノサド・フィプロニル・プロベナゾール粒剤",
 insert into spec.feedrice values("チアクロプリド・イソチアニル粒剤","殺虫殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2020.01WCS追加
 insert into spec.feedrice values("チアクロプリド・チアジニル粒剤","殺虫殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2022.01wcs追加
 insert into spec.feedrice values("チアメトキサム・アゾキシストロビン水和剤","殺虫殺菌剤",1,1,0,1,NULL,NULL,NULL,NULL);
-insert into spec.feedrice values("チアメトキサム・ピロキロン粒剤","殺虫殺菌剤",1,1,1,0,"チアメトキサム",2,NULL,"チアメトキサム有効成分含有量が2.0%以下の農薬に限る");
+insert into spec.feedrice values("チアメトキサム・ピロキロン粒剤","殺虫殺菌剤",1,1,1,0,"チアメトキサム","2.0",NULL,"チアメトキサム有効成分含有量が2.0%以下の農薬に限る");
 insert into spec.feedrice values("テトラニリプロール・イソチアニル・ペンフルフェン粒剤","殺虫殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2022.01wcs追加
 insert into spec.feedrice values("テトラニリプロール・イソチアニル粒剤","殺虫殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2021.01wcs追加
 insert into spec.feedrice values("テトラニリプロール・ジクロベンチアゾクス粒剤","殺虫殺菌剤",1,1,1,0,NULL,NULL,NULL,NULL); --2022.12wcs追加(現状箱剤のみ)
@@ -384,7 +384,7 @@ insert into spec.feedrice values("オキサジクロメホン・クロメプロップ・ベンスルフ
 insert into spec.feedrice values("オキサジクロメホン・ジメタメトリン・ピラゾスルフロンエチル・ベンゾビシクロン水和剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL); --2017.12追加
 insert into spec.feedrice values("オキサジクロメホン・ジメタメトリン・ピラゾスルフロンエチル・ベンゾビシクロン粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2017.12追加
 insert into spec.feedrice values("オキサジクロメホン・テフリルトリオン水和剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2016.09追加
-insert into spec.feedrice values("オキサジクロメホン・テフリルトリオン粒剤","除草剤",1,1,1,0,"オキサジクロメホン",2.0,"baisu like '%小包装(パック)10個(300g)%","有効成分含有量がオキサジクロメホン2.0%で使用量が小包装（パック）10個（300g ）/10aであるものに限る"); --2016.09追加
+insert into spec.feedrice values("オキサジクロメホン・テフリルトリオン粒剤","除草剤",1,1,1,0,"オキサジクロメホン","2.0%","baisu like '%小包装(パック)10個(300g)%","有効成分含有量がオキサジクロメホン2.0%で使用量が小包装（パック）10個（300g ）/10aであるものに限る"); --2016.09追加
 insert into spec.feedrice values("オキサジクロメホン・テフリルトリオン・ピラクロニル水和剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2018.12直播追加
 insert into spec.feedrice values("オキサジクロメホン・テフリルトリオン・ピラクロニル粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2018.12移植追加
 insert into spec.feedrice values("オキサジクロメホン・テフリルトリオン・ブロモブチド水和剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL); --2018.12追加
@@ -551,7 +551,7 @@ insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンゾフェナッ
 insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンゾフェナップ粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2017.12追加
 --insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンフレセート水和剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL); --2018.12追加、2024.03wcs削除
 insert into spec.feedrice values("ピラクロニル・ベンゾビシクロン・ベンフレセート粒剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL); --2016.09追加
-insert into spec.feedrice values("ピラゾキシフェン・プレチラクロール粒剤","除草剤",1,0,1,0,"ピラゾキシフェン",6,NULL,"ただし、ピラゾキシフェン含有量が６％（以下）の製剤に限る");
+insert into spec.feedrice values("ピラゾキシフェン・プレチラクロール粒剤","除草剤",1,0,1,0,"ピラゾキシフェン","6",NULL,"ただし、ピラゾキシフェン含有量が6％(以下)の製剤に限る");
 insert into spec.feedrice values("ピラゾキシフェン・ベンゾビシクロン粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2016.09追加
 insert into spec.feedrice values("ピラゾスルフロンエチル粒剤","除草剤",1,0,1,0,NULL,NULL,NULL,NULL);
 insert into spec.feedrice values("ピラゾスルフロンエチル・ピリフタリド・プレチラクロール・メソトリオン粒剤","除草剤",1,1,1,0,NULL,NULL,NULL,NULL); --2016.09追加、2021.01wcs直播追加
