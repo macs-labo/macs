@@ -1062,6 +1062,63 @@ function registerCustomFunctions() {
 		finalize: ctx => (ctx ? ctx.raw : null)
 	});
 
+	// feedrice 除外式評価
+	const jogaiCache = new Map();
+	db.create_function('eval_jogai', (jogaisiki, tsusho, baisu, hoho) => {
+		// 式が未設定（NULL または空文字）なら制限なし＝残す(1)
+		if (!jogaisiki || jogaisiki.trim() === '') return 1;
+
+		let fn = jogaiCache.get(jogaisiki);
+		if (fn === undefined) {
+			try {
+				let expr = jogaisiki.trim();
+
+				// 許可されたカラム名（tsusho, baisu, hoho）以外の識別子チェック（tusho等のタイポ検出）
+				const withoutStrings = expr.replace(/'[^']*'/g, '');
+				const tokens = withoutStrings.match(/\b[a-zA-Z_]\w*\b/g) || [];
+				const allowed = new Set(['tsusho', 'baisu', 'hoho', 'in', 'like', 'and', 'or', 'not']);
+				for (const token of tokens) {
+					if (!allowed.has(token.toLowerCase())) {
+						throw new Error(`許可されていない識別子 "${token}" が含まれています`);
+					}
+				}
+
+				// SQL の IN (...) を JS 配列の includes に変換
+				expr = expr.replace(/\b(tsusho|baisu|hoho)\s+in\s*\(([^)]+)\)/gi, '[$2].includes(ctx.$1)');
+
+				// SQL の LIKE '...' を正規表現テストに変換
+				expr = expr.replace(/\b(tsusho|baisu|hoho)\s+like\s+'([^']*)'/gi, (_, col, pattern) => {
+					const regexStr = '^' + pattern
+						.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+						.replace(/%/g, '.*')
+						.replace(/_/g, '.') + '$';
+					return `/${regexStr}/.test(ctx.${col} || '')`;
+				});
+
+				// 残りのカラム参照を ctx.xxx に置換（=, != 等の直接比較用）
+				expr = expr.replace(/(?<!ctx\.)\b(tsusho|baisu|hoho)\b/gi, (m) => `ctx.${m.toLowerCase()}`);
+
+				// SQL 演算子を JS 演算子に変換
+				expr = expr
+					.replace(/\s*<>\s*/g, ' !== ')
+					.replace(/\s*!=\s*/g, ' !== ')
+					.replace(/(?<![<>!])=(?!=)/g, ' === ')
+					.replace(/\band\b/gi, '&&')
+					.replace(/\bor\b/gi, '||')
+					.replace(/\bnot\b/gi, '!');
+
+				fn = new Function('ctx', `return Boolean(${expr});`);
+			} catch (e) {
+				console.warn(`[feedrice.jogaisiki 構文エラー] テーブルを修正してください: "${jogaisiki}"\n理由: ${e.message}`);
+				fn = null; // エラー時はキャッシュして再警告を防ぐ（安全側で残す場合は () => true）
+			}
+			jogaiCache.set(jogaisiki, fn);
+		}
+
+		if (!fn) return 1; // 構文エラー時は警告を出した上で除外しない（必要に応じて 0 に変更）
+		return fn({ tsusho, baisu, hoho }) ? 1 : 0;
+	});
+
 	console.log("User defined functions registered.");
 }
 
