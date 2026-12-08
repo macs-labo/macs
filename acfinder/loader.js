@@ -955,7 +955,7 @@ function registerCustomFunctions() {
 		finalize: res => res
 	});
 
-	// maxusage(baisu) 集約関数 2026.12.7 追加
+	// maxusage(baisu) 集約関数 2026.12.7 追加（2026.12.8 キャッシュ高速化版）
 	// baisu を渡すと希釈倍数は最高濃度、使用量は最大量の baisu 原文を返す
 	const amountPattern = /(\d[\d,]*(?:\.\d+)?)(?:\s*[～〜~]\s*(\d[\d,]*(?:\.\d+)?))?/;
 	const parseAmount = value => {
@@ -983,26 +983,58 @@ function registerCustomFunctions() {
 		const amounts = text.match(/\d[\d,]*(?:\.\d+)?(?:\s*[～〜~]\s*\d[\d,]*(?:\.\d+)?)?/g);
 		return amounts ? parseAmount(amounts[amounts.length - 1]) : null;
 	};
+
 	const re_type = /倍(\(|$)/;
 	const re_ratio = /.*?([\d\.]+)([～倍]).*/;
-	db.create_aggregate('MAXUSAGE', {
-		//init: () => '',
-		step: (ctx, val) => {
-			if (!ctx) return val;
+
+	// baisu パース結果のキャッシュ（tsusho ソート済み＆最大48パターン想定のため容量64で十分ヒット）
+	const maxusageCache = new Map();
+	const MAXUSAGE_CACHE_LIMIT = 64;
+	let lastMaxusageKey = null;
+	let lastMaxusageParsed = null;
+
+	const parseBaisu = val => {
+		if (val === lastMaxusageKey) return lastMaxusageParsed;
+
+		let parsed = maxusageCache.get(val);
+		if (!parsed) {
 			const nVal = val === '原液' ? '1倍' : val;
-			if (re_type.test(nVal)) { 
-				const nCtx = ctx === '原液' ? '1倍' : ctx;
-				const rCtx = nCtx.replace(re_ratio, '$1') * 1;
-				const rVal = nVal.replace(re_ratio, '$1') * 1;
-				return rVal < rCtx ? val : rCtx < rVal ? ctx : nVal < nCtx ? val : ctx;
+			const isDilution = re_type.test(nVal);
+			const num = isDilution
+				? Number(nVal.replace(re_ratio, '$1'))
+				: getUsageAmount(val);
+
+			parsed = { raw: val, isDilution, nVal, num };
+
+			if (maxusageCache.size >= MAXUSAGE_CACHE_LIMIT) {
+				maxusageCache.delete(maxusageCache.keys().next().value);
+			}
+			maxusageCache.set(val, parsed);
+		}
+
+		lastMaxusageKey = val;
+		lastMaxusageParsed = parsed;
+		return parsed;
+	};
+
+	db.create_aggregate('MAXUSAGE', {
+		step: (ctx, val) => {
+			if (val === null || val === '') return ctx;
+			const pVal = parseBaisu(val);
+			if (!ctx) return pVal;
+
+			if (pVal.isDilution) {
+				return pVal.num < ctx.num ? pVal
+					 : ctx.num < pVal.num ? ctx
+					 : pVal.nVal < ctx.nVal ? pVal : ctx;
 			} else {
-				const aCtx = getUsageAmount(ctx);
-				const aVal = getUsageAmount(val);
-				if (aCtx === null || aVal === null) return val;
-				return aCtx > aVal ? ctx : aVal > aCtx ? val : String(ctx) > String(val) ? ctx : val;
+				if (ctx.num === null || pVal.num === null) return pVal;
+				return ctx.num > pVal.num ? ctx
+					 : pVal.num > ctx.num ? pVal
+					 : String(ctx.raw) > String(pVal.raw) ? pVal : ctx;
 			}
 		},
-		finalize: res => res
+		finalize: ctx => (ctx ? ctx.raw : null)
 	});
 
 	console.log("User defined functions registered.");
