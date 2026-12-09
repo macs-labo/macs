@@ -202,10 +202,8 @@ async function initSearch() {
 			select distinct idbyochu, byochu2, byochuruby from t_feedTekiyo where byochu not regexp '菌(\\)|による)'
 			union select idbyochu, byochu, byochuruby from t_gByochu order by idbyochu;
 	`;
-	console.log('${method} = {', method, '}');
-	console.log('${feedCond} = {', feedCond, '}');
-	console.log('${cropCond} = {', cropCond, '}');
-	//await pestManager.reset(true);
+	const getVals = (...names) => names.map(name => `\${${name}} = { ${eval(name)} }`).join('\n');
+	console.log(getVals('method', 'feedCond', 'cropCond'));
 
 	waiting(true, '病害虫リストを取得中');
 	try {
@@ -316,7 +314,7 @@ window.addEventListener('DOMContentLoaded', async function() {
 				<div class="rowflex">
 					<select id="feedCategory" onchange="catChange(event)">
 						<option value="ine">WCS用稲</option>
-						<option value="momi" selected>籾米(出穂期以降)</option>
+						<option value="momi" selected>籾米(出穂以降)</option>
 					</select>
 					<select id="momiMethod" onchange="momiMethodChange(event)">
 						<option value="移植" selected>移植</option>

@@ -76,11 +76,11 @@ async function searchCrop() {
 			gn_concat(', ', kaisu) as kaisu,
 			maxusage(baisu) as baisu,
 			gn_concat(', ', n_concat('/', byochu, mokuteki)) as byochu,
-			seibun1, kaisu1, mid1, keito1, rem1, risk1,
-			seibun2, kaisu2, mid2, keito2, rem2, risk2,
-			seibun3, kaisu3, mid3, keito3, rem3, risk3,
-			seibun4, kaisu4, mid4, keito4, rem4, risk4,
-			seibun5, kaisu5, mid5, keito5, rem5, risk5,
+			seibun1, mid1, keito1, rem1, risk1,
+			seibun2, mid2, keito2, rem2, risk2,
+			seibun3, mid3, keito3, rem3, risk3,
+			seibun4, mid4, keito4, rem4, risk4,
+			seibun5, mid5, keito5, rem5, risk5,
 			kongo, shurui, zaikei, seizaikoka, seizaiojas
 		from t_base
 		where ${cropColNames[i]}
@@ -108,11 +108,11 @@ async function searchCrop() {
 			seizaiyoto, tsusho, seizaidokusei, hoho,
 			${cropColsSql},
 			gn_concat(', ', byochu) as byochu,
-			seibun1, kaisu1, mid1, keito1, rem1, risk1,
-			seibun2, kaisu2, mid2, keito2, rem2, risk2,
-			seibun3, kaisu3, mid3, keito3, rem3, risk3,
-			seibun4, kaisu4, mid4, keito4, rem4, risk4,
-			seibun5, kaisu5, mid5, keito5, rem5, risk5,
+			seibun1, mid1, keito1, rem1, risk1,
+			seibun2, mid2, keito2, rem2, risk2,
+			seibun3, mid3, keito3, rem3, risk3,
+			seibun4, mid4, keito4, rem4, risk4,
+			seibun5, mid5, keito5, rem5, risk5,
 			kongo, shurui, zaikei, seizaikoka, seizaiojas
 		from t_crop_agg
 		group by tsusho, hoho;
