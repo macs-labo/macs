@@ -291,7 +291,7 @@ function outputTable(selector, result, option = {}) {
 		</span>
 		<span class="footer_filter" style="display: none;">
 			<form class="inputbar" onsubmit="return false">
-				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(スペース区切AND)" autocomplete="on" />
+				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(空白区切AND)" autocomplete="on" />
 				<button type="button" name="crossFilterButton">絞込</button>
 			</form>
 		</span>
@@ -598,10 +598,6 @@ function outputTable(selector, result, option = {}) {
 			updateContainerRect(this);
 			updatePageSize(this);
 			updateFooter(this);
-			// 0列目(int_search)に付いた非表示インジケータークラスのみ除去
-			tableContainer.querySelectorAll('.ht_clone_top th.afterHiddenColumn, .ht_clone_top_inline_start_corner th.afterHiddenColumn').forEach(th => {
-				th.classList.remove('afterHiddenColumn');
-			});
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
