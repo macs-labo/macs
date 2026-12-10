@@ -291,7 +291,7 @@ function outputTable(selector, result, option = {}) {
 		</span>
 		<span class="footer_filter" style="display: none;">
 			<form class="inputbar" onsubmit="return false">
-				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(空白区切AND)" autocomplete="on" />
+				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(sp:AND, |:OR)" autocomplete="on" />
 				<button type="button" name="crossFilterButton">絞込</button>
 			</form>
 		</span>
@@ -985,7 +985,7 @@ function outputTable(selector, result, option = {}) {
 		return caption === '' ? lastUpdate : `${caption} (${lastUpdate})`;
 	}
 
-	// 全列横断フィルター実行関数（chem.js と同一の正規化・AND検索仕様）
+	// 全列横断フィルター実行関数（スペース区切りAND ＋ |区切りOR対応）
 	let isCrossFiltering = false;
 	function applyCrossFilter(inputText = '') {
 		const filtersPlugin = table.getPlugin('filters');
@@ -998,20 +998,32 @@ function outputTable(selector, result, option = {}) {
 			let regexes;
 			if (typeof strconv === 'function' && typeof strNormalize === 'function' && typeof String.prototype.toHan === 'function') {
 				const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
-				const filtersOrg = inputText.toHan().trim().split(/\s+/).filter(Boolean);
-				const filtersHira = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
-				regexes = filtersOrg.map((val, i) => {
-					const org = toRegExpSource(val, 'c');
-					const hira = toRegExpSource(filtersHira[i] || val, 'r') || org;
-					return new RegExp(`${org}|${hira}`);
+				// 1. 先に半角化して連続する '|' の前後の空白を詰め、スペースでAND条件ごとに分割
+				const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
+				const andTerms = hanText.split(/\s+/).filter(Boolean);
+
+				regexes = andTerms.map(andTerm => {
+					// 2. 各AND条件の中を '|' で分割してOR条件の配列にする
+					const orTerms = andTerm.split('|').filter(Boolean);
+					const patterns = orTerms.map(term => {
+						const org = toRegExpSource(term, 'c');
+						const hiraNorm = strNormalize(term).replaceAll('。', '.');
+						const hira = toRegExpSource(hiraNorm, 'r') || org;
+						return `${org}|${hira}`;
+					});
+					return new RegExp(`(?:${patterns.join('|')})`);
 				});
 			} else {
-				const terms = trimmed.toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
-				regexes = terms.map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+				const hanText = trimmed.replace(/｜/g, '|').replace(/\s*\|\s*/g, '|');
+				const andTerms = hanText.toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+				regexes = andTerms.map(andTerm => {
+					const orTerms = andTerm.split('|').filter(Boolean);
+					const patterns = orTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+					return new RegExp(`(?:${patterns.join('|')})`);
+				});
 			}
 
 			if (regexes.length > 0) {
-				// data配列から全条件（AND）に一致する行の int_search 値を抽出
 				const matchedValues = [];
 				for (let i = 0; i < data.length; i++) {
 					const val = data[i][SEARCH_COL_KEY];
@@ -1019,7 +1031,6 @@ function outputTable(selector, result, option = {}) {
 						matchedValues.push(val);
 					}
 				}
-				// Handsontable 18.0.0 標準の 'by_value' 条件で一致値リストを渡す
 				filtersPlugin.addCondition(searchVisualCol, 'by_value', [matchedValues]);
 			}
 		}
