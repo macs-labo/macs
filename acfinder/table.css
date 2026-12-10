@@ -408,6 +408,11 @@ span.separator {
 	color: var(--text-color);
 }
 
+/* int_search（常に先頭で非表示の0列目）の直後にある最初の可視列の左端インジケーター（▶）だけを非表示にする */
+.table_container th.afterHiddenColumn:first-of-type::before {
+	display: none !important;
+}
+
 /* electron で pagination バーに垂直スクロールバーが出る対策 */
 .handsontable input.htFocusCatcher {
 	display: none;
