@@ -255,20 +255,92 @@ class ChemDetailManager {
 	constructor(wrapperSelector) {
 		this.wrapper = document.querySelector(wrapperSelector);
 		this.container = null;
+		this.filterBar = null;
+		this.filterInput = null;
+		this.filterButton = null;
+		this.isFiltering = false;
 	}
 
 	/**
 	 * UIの初期化
-	 * @param {Object} options { title: string }
+	 * @param {Object} options { title: string, placeholder: string }
 	 */
 	init(options = {}) {
 		if (!this.wrapper) return;
-		const title = options.title ? `<h3>${options.title}</h3>` : ''
+		const title = options.title ? `<h3>${options.title}</h3>` : '';
+		const placeholder = options.placeholder || '作物・病害虫・時期・方法等で絞込';
+
+		// wrapper の親コンテナ（.step-scrollable）の直上にフィルターバーを配置
+		const parentContainer = this.wrapper.parentElement;
+		if (parentContainer) {
+			const prevBar = parentContainer.previousElementSibling;
+			if (prevBar && prevBar.classList.contains('detail-filter-bar')) {
+				prevBar.remove();
+			}
+			parentContainer.insertAdjacentHTML('beforebegin', `
+				<form class="inputbar detail-filter-bar no-swipe" onsubmit="return false">
+					<input type="text" name="detailFilterInput" placeholder="${placeholder}" autocomplete="on" />
+					<button type="button" name="detailFilterButton">絞込</button>
+				</form>
+			`);
+			this.filterBar = parentContainer.previousElementSibling;
+			this.filterInput = this.filterBar.querySelector('input[name="detailFilterInput"]');
+			this.filterButton = this.filterBar.querySelector('button[name="detailFilterButton"]');
+			this._setupListeners();
+		}
+
 		this.wrapper.innerHTML = `
 			${title}
 			<div class="chem-detail-container"></div>
 		`;
 		this.container = this.wrapper.querySelector('.chem-detail-container');
+	}
+
+	_setupListeners() {
+		if (!this.filterButton || !this.filterInput) return;
+		const defaultBtnText = '絞込';
+		const doFilter = () => this._handleFilter();
+
+		this.filterButton.addEventListener('click', doFilter);
+		this.filterButton.addEventListener('mousedown', (e) => {
+			if (this.filterInput && document.activeElement === this.filterInput) e.preventDefault();
+		});
+		this.filterInput.addEventListener('change', doFilter);
+		this.filterInput.addEventListener('input', (e) => {
+			if (e.target.value === '') {
+				if (typeof isMobile === 'undefined' || !isMobile) {
+					doFilter();
+				} else {
+					this.filterButton.textContent = defaultBtnText;
+				}
+			} else if (this.filterButton && this.filterButton.textContent === '解除') {
+				this.filterButton.textContent = defaultBtnText;
+			}
+		});
+	}
+
+	async _handleFilter() {
+		if (this.isFiltering) return;
+		this.isFiltering = true;
+		const defaultBtnText = '絞込';
+
+		if (this.filterButton && this.filterButton.textContent === '解除' && this.filterInput) {
+			this.filterInput.value = '';
+		}
+
+		try {
+			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
+			const val = this.filterInput ? this.filterInput.value : '';
+			this.filter(val);
+
+			if (this.filterButton && this.filterInput) {
+				this.filterButton.textContent = val.trim() === '' ? defaultBtnText : '解除';
+				if (this.filterButton.textContent === '解除') this.filterInput.blur();
+			}
+		} finally {
+			if (typeof waiting === 'function') await waiting(false);
+			this.isFiltering = false;
+		}
 	}
 
 	/**
@@ -306,8 +378,8 @@ class ChemDetailManager {
 					name: 'ingredients',
 					caption: '成分カード', prefix: '成分',
 					query: `
-						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso,dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas
-						from kihon left join ${tableName}	using(tsusho)
+						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas
+						from kihon left join ${tableName} using(tsusho)
 						where tsusho = '${chem}' group by ippanmei
 					`
 				},
@@ -353,13 +425,17 @@ class ChemDetailManager {
 				console.log(sqlObj.query.replace(/^\t+/gm, ''));
 				let result = db.exec(sqlObj.query);
 				const cleanedResult = result?.[0] ? cleanSqlResult(result[0]) : null;
+				const isUsage = sqlObj.name === 'usage';
 
-				html += `<h3>${sqlObj.caption}</h3>`;
+				html += isUsage
+					? `<h3 data-section="usage">${sqlObj.caption} <span class="count"></span></h3>`
+					: `<h3>${sqlObj.caption}</h3>`;
 
 				if (cleanedResult?.values?.length > 0) {
 					const cols = cleanedResult.columns;
 					const vals = cleanedResult.values;
 					vals.forEach(row => {
+						if (isUsage) html += '<div class="detail-card usage-card">';
 						if (row[0]) {
 							html += `<h4 class="row-title no-swipe">${sqlObj.prefix}${row[0]}</h4>`;
 						}
@@ -371,21 +447,126 @@ class ChemDetailManager {
 								const cls = rowCount % 2 === 0 ? ' class="even-row"' : '';
 								let colName = translateColumnName(cols[i]);
 								if (colName === '希釈倍数/使用量') colName = String(row[i]).match(/倍|原液/) ? '希釈倍数' : '使用量';
-								html += `<tr><th${cls}>${colName}</th><td${cls}>${row[i]}</td></tr>`;
+								const valStr = String(row[i]);
+								// 適用カードはハイライト復元用に元HTMLを data-raw に保持
+								const rawAttr = isUsage ? ` data-raw="${this._escapeAttr(valStr)}"` : '';
+								html += `<tr><th${cls}>${colName}</th><td${cls}${rawAttr}>${valStr}</td></tr>`;
 							}
 						}
 						html += '</table>';
+						if (isUsage) html += '</div>';
 					});
+					if (isUsage) {
+						html += '<p class="nodata hidden">該当する適用が見つかりませんでした。</p>';
+					}
 					html += '<div class="bottom-spacer"></div>';
 				} else {
 					html += '<p>該当する情報が見つかりませんでした。</p>';
 				}
 			}
 			this.container.innerHTML = html;
+
+			// 薬剤切替時はフィルター入力をリセットして全件表示（必要なら filter() に変更可）
+			if (this.filterInput) this.filterInput.value = '';
+			if (this.filterButton) this.filterButton.textContent = '絞込';
+			this.filter('');
 		} catch (e) {
 			console.error("詳細表示エラー:", e);
 		} finally {
 			waiting(false);
 		}
+	}
+
+	/**
+	 * 適用カードの絞り込みと一致箇所のハイライト
+	 * @param {string} inputText
+	 */
+	filter(inputText = '') {
+		if (!this.container) return 0;
+		const cards = this.container.querySelectorAll('.usage-card');
+		const totalCount = cards.length;
+
+		// ChemListManager と同一の正規化・正規表現生成ロジック
+		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
+		const filtersOrg = inputText.toHan().trim().split(/\s+/).filter(Boolean);
+		const filtersHira = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
+		const filters = filtersOrg.map((val, i) => {
+			const org = toRegExpSource(val, 'c');
+			return `${org}|${toRegExpSource(filtersHira[i] || val, 'r') || org}`;
+		});
+
+		const regexes = filters.map(f => new RegExp(f));
+		const combinedRegex = filters.length > 0 ? new RegExp(`(${filters.join('|')})`, 'g') : null;
+
+		let visibleCount = 0;
+
+		cards.forEach(card => {
+			if (!card.dataset.searchText) {
+				card.dataset.searchText = strconv(card.textContent);
+			}
+			const visible = regexes.length === 0 || regexes.every(re => re.test(card.dataset.searchText));
+			card.classList.toggle('hidden', !visible);
+
+			if (visible) {
+				visibleCount++;
+				card.querySelectorAll('td[data-raw]').forEach(td => {
+					const rawHtml = td.dataset.raw;
+					td.innerHTML = combinedRegex
+						? this._highlightHtml(rawHtml, combinedRegex)
+						: rawHtml;
+				});
+			}
+		});
+
+		const nodataEl = this.container.querySelector('.nodata');
+		if (nodataEl) {
+			nodataEl.classList.toggle('hidden', totalCount === 0 || visibleCount > 0);
+		}
+		const countEl = this.container.querySelector('h3[data-section="usage"] .count');
+		if (countEl && totalCount > 0) {
+			countEl.textContent = `(${visibleCount}/${totalCount})`;
+		}
+
+		// スクロール位置を先頭に戻す
+		const scrollContainer = this.wrapper.parentElement;
+		if (scrollContainer && scrollContainer.classList.contains('step-scrollable')) {
+			scrollContainer.scrollTop = 0;
+		}
+
+		return visibleCount;
+	}
+
+	/**
+	 * HTMLタグ（<br>等）を壊さずにテキスト部分のみハイライトする
+	 */
+	_highlightHtml(htmlStr, regex) {
+		return htmlStr.split(/(<[^>]+>)/g).map(part => {
+			if (part.startsWith('<')) return part;
+			// 原文と strconv 変換後文字列のインデックス対応を保って置換
+			const normPart = strconv(part);
+			let result = '';
+			let lastIdx = 0;
+			regex.lastIndex = 0;
+			let match;
+			while ((match = regex.exec(normPart)) !== null) {
+				if (match[0].length === 0) {
+					regex.lastIndex++;
+					continue;
+				}
+				const start = match.index;
+				const end = start + match[0].length;
+				result += part.slice(lastIdx, start) + `<mark class="detail-highlight">${part.slice(start, end)}</mark>`;
+				lastIdx = end;
+			}
+			return result + part.slice(lastIdx);
+		}).join('');
+	}
+
+	_escapeAttr(str) {
+		return str
+			.replace(/&/g, '&amp;')
+			.replace(/"/g, '&quot;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;');
 	}
 }
