@@ -597,11 +597,6 @@ function outputTable(selector, result, option = {}) {
 			updatePageSize(this);
 			updateFooter(this);
 			this.updateSettings({ hiddenColumns: { indicators: true } });
-			hideEmptyColumns(this);
-			// 0列目(int_search)に付いた非表示インジケータークラスのみ除去
-			tableContainer.querySelectorAll('.ht_clone_top th.afterHiddenColumn, .ht_clone_top_inline_start_corner th.afterHiddenColumn').forEach(th => {
-				th.classList.remove('afterHiddenColumn');
-			});
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
@@ -622,6 +617,11 @@ function outputTable(selector, result, option = {}) {
 			}
 		},
 		afterRender: function() {
+			hideEmptyColumns(this);
+			// 0列目(int_search)に付いた非表示インジケータークラスのみ除去
+			tableContainer.querySelectorAll('.ht_clone_top th.afterHiddenColumn, .ht_clone_top_inline_start_corner th.afterHiddenColumn').forEach(th => {
+				th.classList.remove('afterHiddenColumn');
+			});
 		},
 		afterScroll: function() {
 		},
