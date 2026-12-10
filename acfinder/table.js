@@ -597,8 +597,8 @@ function outputTable(selector, result, option = {}) {
 			updatePageSize(this);
 			updateFooter(this);
 			//this.updateSettings({ hiddenColumns: { columns: [0], indicators: true } });
-			this.updateSettings({ hiddenColumns: { indicators: true } });
 			hideEmptyColumns(this);
+			this.updateSettings({ hiddenColumns: { indicators: true } });
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
