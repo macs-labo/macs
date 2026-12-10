@@ -49,7 +49,7 @@ html, body {
 	--bg-color-accent: var(--border-color-focus);
 	--text-color-accent: var(--bg-color);
 	--text-color-step: var(--text-color-light);
-	/*	これ以降は handsontable 専用	*/
+	/* これ以降は handsontable 専用 */
 	--border-color-ht-common: #ccc;
 	--bg-color-ht-header: #eee;
 	--bg-color-even-row: #f8f8f8;
@@ -59,7 +59,7 @@ html, body {
 	--bg-color-filter-header: #10101040;
 	--bg-color-fixed-header: #10101020;
 	--bg-color-pagesize-over: #fdb;
-	/*	警告・確認の色(表のセルや行の強調。各テーマで背景色・偶数行・文字色と見分けられ、文字のコントラスト 4.5:1 以上を保つ値にする)	*/
+	/* 警告・確認の色(表のセルや行の強調。各テーマで背景色・偶数行・文字色と見分けられ、文字のコントラスト 4.5:1 以上を保つ値にする) */
 	--bg-color-warn: #fff3f3;      /* 警告色A: NG・超過(薄い赤。背景と見分けられる限界の薄さ) */
 	--bg-color-warn-b: #fffcf4;    /* 警告色B: 注目・選択(薄い黄) */
 	--bg-color-warn-c: #f9f7ff;    /* 警告色C: 要確認(薄い紫) */
@@ -100,7 +100,7 @@ html, body {
 	--bg-color-icon-hover: #444;
 	--scrollbar-track-color: rgba(64, 64, 64, 0.8);
 	--scrollbar-tumb-color: rgba(156, 156, 156, 0.8);
-	/*	これ以降は handsontable 専用	*/
+	/* これ以降は handsontable 専用 */
 	--border-color-ht-common: #404040;
 	--bg-color-ht-header: #303030;
 	--bg-color-even-row: #282828;
@@ -110,7 +110,7 @@ html, body {
 	--bg-color-filter-header: #fcfcfc58;
 	--bg-color-fixed-header: #fcfcfc38;
 	--bg-color-pagesize-over: #640;
-	/*	警告・確認の色	*/
+	/* 警告・確認の色 */
 	--bg-color-warn: #432426;      /* 警告色A: NG・超過(暗い赤) */
 	--bg-color-warn-b: #3d3720;    /* 警告色B: 注目・選択(暗い黄) */
 	--bg-color-warn-c: #352c45;    /* 警告色C: 要確認(暗い紫) */

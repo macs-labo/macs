@@ -628,12 +628,18 @@ table.row-data-table {
 	height: var(--content-area-margin); /* スクロール可能な領域の末尾に余白を確保 */
 }
 
+/* 薬剤詳細フィルタリングバーの設定 */
+.detail-filter-bar {
+	padding: 0 10px;
+	margin-bottom: 2px;
+}
+
 /* 薬剤詳細フィルタリング文字列ハイライト */
 mark.detail-highlight {
-	background-color: var(--bg-color-pagesize-over, #fff176);
+	background-color: var(--bg-color-icon-hover, #fff176);
 	color: inherit;
 	padding: 0 2px;
-	border-radius: 2px;
+	border-radius: 3px;
 }
 
 .toast {
