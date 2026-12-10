@@ -562,27 +562,48 @@ class ChemDetailManager {
 
 	/**
 	 * HTMLタグ（<br>等）を壊さずにテキスト部分のみハイライトする
+	 * strconv による文字数変化（濁点結合・全半角変換等）でも位置ズレしないようマッピングを行う
 	 */
 	_highlightHtml(htmlStr, regex) {
 		return htmlStr.split(/(<[^>]+>)/g).map(part => {
-			if (part.startsWith('<')) return part;
-			// 原文と strconv 変換後文字列のインデックス対応を保って置換
-			const normPart = strconv(part);
+			if (part.startsWith('<') || part === '') return part;
+
+			// 元の文字列(part)と正規化後文字列(normPart)のインデックス対応表を構築
+			let normPart = '';
+			const indexMap = []; // indexMap[normIndex] = origIndex
+			let origIdx = 0;
+
+			// サロゲートペアや結合濁点も考慮して1文字ずつ走査
+			for (const ch of part) {
+				const normCh = strconv(ch);
+				for (let k = 0; k < normCh.length; k++) {
+					indexMap.push(origIdx);
+				}
+				normPart += normCh;
+				origIdx += ch.length;
+			}
+			indexMap.push(part.length); // 終端インデックス
+
 			let result = '';
-			let lastIdx = 0;
+			let lastOrigIdx = 0;
 			regex.lastIndex = 0;
 			let match;
+
 			while ((match = regex.exec(normPart)) !== null) {
 				if (match[0].length === 0) {
 					regex.lastIndex++;
 					continue;
 				}
-				const start = match.index;
-				const end = start + match[0].length;
-				result += part.slice(lastIdx, start) + `<mark class="detail-highlight">${part.slice(start, end)}</mark>`;
-				lastIdx = end;
+				const origStart = indexMap[match.index];
+				const origEnd = indexMap[match.index + match[0].length];
+
+				if (origStart !== undefined && origEnd !== undefined && origStart >= lastOrigIdx) {
+					result += part.slice(lastOrigIdx, origStart)
+						+ `<mark class="detail-highlight">${part.slice(origStart, origEnd)}</mark>`;
+					lastOrigIdx = origEnd;
+				}
 			}
-			return result + part.slice(lastIdx);
+			return result + part.slice(lastOrigIdx);
 		}).join('');
 	}
 
