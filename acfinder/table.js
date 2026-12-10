@@ -517,21 +517,6 @@ function outputTable(selector, result, option = {}) {
 	const maxColChars = parseInt(localStorage.getItem('maxColChars') || '50', 10);
 	const maxColWidth = maxColChars * 13 + 13;
 
-	// 3語以上のAND検索に対応したカスタムフィルター条件を登録（未登録時のみ）
-	if (!Handsontable.plugins.Filters.conditions.cross_search) {
-		Handsontable.plugins.Filters.conditions.cross_search = {
-			name: 'cross_search',
-			inputsCount: 1,
-			showOperators: false,
-			func: function(dataRow, inputValues) {
-				const regexes = inputValues[0];
-				if (!Array.isArray(regexes) || regexes.length === 0) return true;
-				const target = String(dataRow.value ?? '');
-				return regexes.every(re => re.test(target));
-			}
-		};
-	}
-
 	let currentHideColumns = [];
 
 	// Handsontable テーブルの初期化
@@ -1024,7 +1009,11 @@ function outputTable(selector, result, option = {}) {
 			}
 
 			if (regexes.length > 0) {
-				filtersPlugin.addCondition(searchVisualCol, 'cross_search', [regexes]);
+				// 第2引数に判定関数を直接渡す（事前登録不要・3語以上のAND検索対応）
+				filtersPlugin.addCondition(searchVisualCol, function(dataRow) {
+					const target = String(dataRow.value ?? '');
+					return regexes.every(re => re.test(target));
+				}, []);
 			}
 		}
 
