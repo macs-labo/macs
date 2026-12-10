@@ -231,7 +231,7 @@ async function searchCrop(skipPestUpdate = false) {
 					seibun4, kaisu4, mid4, keito4, rem4, risk4,
 					seibun5, kaisu5, mid5, keito5, rem5, risk5,
 					shurui, kongo, seizaikoka
-				from t_filtered_tekiyo${pestFilter};
+				from t_filtered_tekiyo;--${pestFilter};
 			`;
 	}
 	if (debug) console.log(sql);
