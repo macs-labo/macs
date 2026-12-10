@@ -535,7 +535,7 @@ function outputTable(selector, result, option = {}) {
 		dropdownMenu: dropdownMenuItems, // 必要なドロップダウンメニュー（フィルター含む）のみ設定
 		contextMenu: contextMenuItems, // 必要なコンテキストメニューのみ設定
 		//hiddenColumns: { columns: [0], indicators: false }, // 0列目(int_search)を常に非表示
-		hiddenColumns: { columns: [0] }, // 0列目(int_search)を常に非表示
+		//hiddenColumns: { columns: [0] }, // 0列目(int_search)を常に非表示
 		
 		// 行データダイアログ表示（ダブルクリック）
 		afterOnCellMouseDown: function(event, coords, TD) {
@@ -596,8 +596,8 @@ function outputTable(selector, result, option = {}) {
 			updateContainerRect(this);
 			updatePageSize(this);
 			updateFooter(this);
-			//this.updateSettings({ hiddenColumns: { columns: [0], indicators: true } });
-			this.updateSettings({ hiddenColumns: { indicators: true } });
+			this.updateSettings({ hiddenColumns: { columns: [0], indicators: true } });
+			//this.updateSettings({ hiddenColumns: { indicators: true } });
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
