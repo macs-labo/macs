@@ -534,7 +534,7 @@ function outputTable(selector, result, option = {}) {
 		filters: true, // フィルタープラグインを有効化
 		dropdownMenu: dropdownMenuItems, // 必要なドロップダウンメニュー（フィルター含む）のみ設定
 		contextMenu: contextMenuItems, // 必要なコンテキストメニューのみ設定
-		hiddenColumns: { columns: [0], indicators: false }, // 0列目(int_search)を常に非表示
+		//hiddenColumns: { columns: [0], indicators: false }, // 0列目(int_search)を常に非表示
 		
 		// 行データダイアログ表示（ダブルクリック）
 		afterOnCellMouseDown: function(event, coords, TD) {
