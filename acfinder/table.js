@@ -596,9 +596,12 @@ function outputTable(selector, result, option = {}) {
 			updateContainerRect(this);
 			updatePageSize(this);
 			updateFooter(this);
-			//this.updateSettings({ hiddenColumns: { columns: [0], indicators: true } });
-			hideEmptyColumns(this);
 			this.updateSettings({ hiddenColumns: { indicators: true } });
+			hideEmptyColumns(this);
+			// 0列目(int_search)に付いた非表示インジケータークラスのみ除去
+			tableContainer.querySelectorAll('.ht_clone_top th.afterHiddenColumn, .ht_clone_top_inline_start_corner th.afterHiddenColumn').forEach(th => {
+				th.classList.remove('afterHiddenColumn');
+			});
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
@@ -1012,11 +1015,16 @@ function outputTable(selector, result, option = {}) {
 			}
 
 			if (regexes.length > 0) {
-				// 第2引数に判定関数を直接渡す（事前登録不要・3語以上のAND検索対応）
-				filtersPlugin.addCondition(searchVisualCol, function(dataRow) {
-					const target = String(dataRow.value ?? '');
-					return regexes.every(re => re.test(target));
-				}, []);
+				// data配列から全条件（AND）に一致する行の int_search 値を抽出
+				const matchedValues = [];
+				for (let i = 0; i < data.length; i++) {
+					const val = data[i][SEARCH_COL_KEY];
+					if (regexes.every(re => re.test(val))) {
+						matchedValues.push(val);
+					}
+				}
+				// Handsontable 18.0.0 標準の 'by_value' 条件で一致値リストを渡す
+				filtersPlugin.addCondition(searchVisualCol, 'by_value', [matchedValues]);
 			}
 		}
 
@@ -1069,18 +1077,6 @@ function outputTable(selector, result, option = {}) {
 		const filtersPlugin = table.getPlugin('filters');
 		filtersPlugin.clearConditions();
 		filtersPlugin.filter();
-		resetContainerWidth(table);
-		table.render();
-		updateRowsSelect(table);
-		updateContainerRect(table);
-		updatePageSize(table);
-	});
-
-	filterClear.addEventListener('click', () => {
-		const filtersPlugin = table.getPlugin('filters');
-		filtersPlugin.clearConditions();
-		filtersPlugin.filter();
-		//showAllColumns();
 		resetContainerWidth(table);
 		table.render();
 		updateRowsSelect(table);
