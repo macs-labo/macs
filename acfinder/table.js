@@ -137,6 +137,42 @@ function getScrollbarWidth() {
 	}
 }
 
+const CROSS_FILTER_HISTORY_KEY = 'crossFilterHistory';
+const CROSS_FILTER_HISTORY_MAX = 30;
+
+function getCrossFilterHistory() {
+	try {
+		const raw = localStorage.getItem(CROSS_FILTER_HISTORY_KEY);
+		const list = raw ? JSON.parse(raw) : [];
+		return Array.isArray(list) ? list : [];
+	} catch (e) {
+		return [];
+	}
+}
+
+function saveCrossFilterHistory(term) {
+	const trimmed = term.trim();
+	if (!trimmed) return;
+	let list = getCrossFilterHistory().filter(item => item !== trimmed);
+	list.unshift(trimmed);
+	if (list.length > CROSS_FILTER_HISTORY_MAX) {
+		list = list.slice(0, CROSS_FILTER_HISTORY_MAX);
+	}
+	try {
+		localStorage.setItem(CROSS_FILTER_HISTORY_KEY, JSON.stringify(list));
+	} catch (e) {
+		// localStorage 容量制限等は無視
+	}
+}
+
+function removeCrossFilterHistoryItem(term) {
+	const list = getCrossFilterHistory().filter(item => item !== term);
+	try {
+		localStorage.setItem(CROSS_FILTER_HISTORY_KEY, JSON.stringify(list));
+	} catch (e) {
+	}
+}
+
 /**
  * sql-wasmの検索結果から、全行がNULLの列を検出し、そのヘッダーと値を削除します。
  * * sql-wasmの結果形式: [{ columns: string[], values: Array<Array<any>> }]
@@ -290,9 +326,10 @@ function outputTable(selector, result, option = {}) {
 			</select>
 		</span>
 		<span class="footer_filter" style="display: none;">
-			<form class="inputbar" onsubmit="return false">
-				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(sp:AND, |:OR)" autocomplete="on" />
+			<form class="inputbar cross-filter-form" onsubmit="return false" style="position: relative;">
+				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(スペース区切AND)" autocomplete="off" />
 				<button type="button" name="crossFilterButton">絞込</button>
+				<ul class="cross-filter-history hidden"></ul>
 			</form>
 		</span>
 		<span class="footer_text"></span>
@@ -304,6 +341,7 @@ function outputTable(selector, result, option = {}) {
 	const footerFilter = footer.querySelector('.footer_filter');
 	const crossFilterInput = footer.querySelector('input[name="crossFilterInput"]');
 	const crossFilterButton = footer.querySelector('button[name="crossFilterButton"]');
+	const crossFilterHistoryList = footer.querySelector('.cross-filter-history');
 	const footerText = footer.querySelector('.footer_text');
 	const exportButtons = {};
 	buttons.forEach(button => {
@@ -1074,6 +1112,183 @@ function outputTable(selector, result, option = {}) {
 			} else if (crossFilterButton.textContent === '解除') {
 				crossFilterButton.textContent = defaultBtnText;
 			}
+		});
+	}
+
+	let historySelectedIndex = -1;
+
+	function renderCrossFilterHistory(filterKeyword = '') {
+		if (!crossFilterHistoryList) return;
+		const allHistory = getCrossFilterHistory();
+		// 入力途中の文字があれば部分一致で絞り込み（空なら全件表示）
+		const kw = filterKeyword.trim().toLowerCase();
+		const filtered = kw
+			? allHistory.filter(item => item.toLowerCase().includes(kw))
+			: allHistory;
+
+		historySelectedIndex = -1;
+		if (filtered.length === 0) {
+			crossFilterHistoryList.innerHTML = '';
+			crossFilterHistoryList.classList.add('hidden');
+			return;
+		}
+
+		crossFilterHistoryList.innerHTML = filtered.map((item, idx) => {
+			const escaped = item
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;');
+			return `<li data-index="${idx}" data-value="${escaped}">
+				<span class="history-text">${escaped}</span>
+				<span class="history-del" title="履歴から削除">×</span>
+			</li>`;
+		}).join('');
+		crossFilterHistoryList.classList.remove('hidden');
+	}
+
+	function hideCrossFilterHistory() {
+		if (!crossFilterHistoryList) return;
+		crossFilterHistoryList.classList.add('hidden');
+		historySelectedIndex = -1;
+	}
+
+	function updateHistorySelection(items) {
+		items.forEach((li, idx) => {
+			const active = idx === historySelectedIndex;
+			li.classList.toggle('active', active);
+			if (active) {
+				li.scrollIntoView({ block: 'nearest' });
+				crossFilterInput.value = li.dataset.value;
+				if (crossFilterButton && crossFilterButton.textContent === '解除') {
+					crossFilterButton.textContent = '絞込';
+				}
+			}
+		});
+	}
+
+	function handleCrossFilter(saveHistory = true) {
+		if (isCrossFiltering || !crossFilterInput || !crossFilterButton) return;
+		isCrossFiltering = true;
+		try {
+			if (crossFilterButton.textContent === '解除') {
+				crossFilterInput.value = '';
+			}
+			const val = crossFilterInput.value;
+			applyCrossFilter(val);
+			hideCrossFilterHistory();
+
+			// 結果が1件以上あり、ユーザー操作による検索の場合のみ履歴保存
+			if (saveHistory && val.trim() !== '' && table.countRows() > 0) {
+				saveCrossFilterHistory(val);
+			}
+
+			crossFilterButton.textContent = val.trim() === '' ? '絞込' : '解除';
+			if (crossFilterButton.textContent === '解除') {
+				crossFilterInput.blur();
+			}
+		} finally {
+			isCrossFiltering = false;
+		}
+	}
+
+	if (crossFilterButton && crossFilterInput && crossFilterHistoryList) {
+		const defaultBtnText = '絞込';
+
+		crossFilterButton.addEventListener('click', () => handleCrossFilter(true));
+		crossFilterButton.addEventListener('mousedown', (e) => {
+			if (document.activeElement === crossFilterInput) e.preventDefault();
+		});
+
+		// プログラム発火（isTrusted === false、crop.htmlからの自動入力等）は履歴保存しない
+		crossFilterInput.addEventListener('change', (e) => handleCrossFilter(e.isTrusted));
+
+		// フォーカス・タップで履歴ドロップダウンを表示
+		crossFilterInput.addEventListener('focus', () => {
+			renderCrossFilterHistory(crossFilterInput.value);
+		});
+		crossFilterInput.addEventListener('click', () => {
+			if (crossFilterHistoryList.classList.contains('hidden')) {
+				renderCrossFilterHistory(crossFilterInput.value);
+			}
+		});
+
+		crossFilterInput.addEventListener('input', (e) => {
+			const val = e.target.value;
+			if (val === '') {
+				if (typeof isMobile === 'undefined' || !isMobile) {
+					handleCrossFilter(false);
+				} else {
+					crossFilterButton.textContent = defaultBtnText;
+				}
+				renderCrossFilterHistory('');
+			} else {
+				if (crossFilterButton.textContent === '解除') {
+					crossFilterButton.textContent = defaultBtnText;
+				}
+				renderCrossFilterHistory(val);
+			}
+		});
+
+		// 物理キーボードの上下カーソル・Enter・Esc操作
+		crossFilterInput.addEventListener('keydown', (e) => {
+			const isHidden = crossFilterHistoryList.classList.contains('hidden');
+			const items = Array.from(crossFilterHistoryList.querySelectorAll('li'));
+
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				if (isHidden) {
+					renderCrossFilterHistory(crossFilterInput.value);
+					return;
+				}
+				if (items.length > 0) {
+					historySelectedIndex = (historySelectedIndex + 1) % items.length;
+					updateHistorySelection(items);
+				}
+			} else if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				if (isHidden) {
+					renderCrossFilterHistory(crossFilterInput.value);
+					return;
+				}
+				if (items.length > 0) {
+					historySelectedIndex = (historySelectedIndex - 1 + items.length) % items.length;
+					updateHistorySelection(items);
+				}
+			} else if (e.key === 'Escape') {
+				if (!isHidden) {
+					e.preventDefault();
+					hideCrossFilterHistory();
+				}
+			} else if (e.key === 'Enter') {
+				e.preventDefault();
+				handleCrossFilter(true);
+			}
+		});
+
+		// 履歴項目のタップ選択・削除（blur より先に発火させるため mousedown を使用）
+		crossFilterHistoryList.addEventListener('mousedown', (e) => {
+			e.preventDefault(); // input の blur を抑止
+			const delBtn = e.target.closest('.history-del');
+			const li = e.target.closest('li');
+			if (!li) return;
+
+			const val = li.dataset.value;
+			if (delBtn) {
+				removeCrossFilterHistoryItem(val);
+				renderCrossFilterHistory(crossFilterInput.value);
+			} else {
+				crossFilterInput.value = val;
+				if (crossFilterButton.textContent === '解除') {
+					crossFilterButton.textContent = defaultBtnText;
+				}
+				handleCrossFilter(true);
+			}
+		});
+
+		// 入力欄からフォーカスが外れたらドロップダウンを閉じる
+		crossFilterInput.addEventListener('blur', () => {
+			hideCrossFilterHistory();
 		});
 	}
 

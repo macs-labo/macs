@@ -413,6 +413,64 @@ span.separator {
 	display: none !important;
 }
 
+/* 全列横断フィルター履歴の css */
+.cross-filter-history {
+	position: absolute;
+	left: 0;
+	bottom: 100%;
+	margin: 0 0 2px 0;
+	padding: 2px 0;
+	list-style: none;
+	min-width: 100%;
+	max-width: 360px;
+	max-height: 220px;
+	overflow-y: auto;
+	background: var(--bg-color, #fff);
+	color: var(--text-color, #222);
+	border: 1px solid var(--border-color, #ccc);
+	border-radius: 4px;
+	box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.18);
+	z-index: 1000;
+	font-size: 13px;
+}
+
+.cross-filter-history.hidden {
+	display: none;
+}
+
+.cross-filter-history li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 5px 8px;
+	cursor: pointer;
+	gap: 8px;
+}
+
+.cross-filter-history li:hover,
+.cross-filter-history li.active {
+	background: var(--highlight-bg, #e6f0fa);
+}
+
+.cross-filter-history .history-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	flex: 1;
+}
+
+.cross-filter-history .history-del {
+	color: #888;
+	padding: 0 4px;
+	border-radius: 3px;
+	flex-shrink: 0;
+}
+
+.cross-filter-history .history-del:hover {
+	color: #d00;
+	background: rgba(0, 0, 0, 0.08);
+}
+
 /* electron で pagination バーに垂直スクロールバーが出る対策 */
 .handsontable input.htFocusCatcher {
 	display: none;
