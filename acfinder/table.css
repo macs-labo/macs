@@ -52,7 +52,7 @@ h4 {
 	padding: 0;
 	width: 100%;
 	font-size: 12px;
-	overflow: hidden;
+	overflow: visible; /* hidden だと履歴ドロップダウンが切り取られるため visible に変更 */
 	gap: 2px;
 }
 
@@ -69,6 +69,13 @@ h4 {
 
 span.separator {
 	color: var(--border-color);
+}
+
+.footer_text {
+	display: flex;
+	flex-grow: 1;
+	min-width: 0;
+	overflow: hidden;
 }
 
 .footer_text span {
@@ -425,13 +432,19 @@ span.separator {
 	max-width: 360px;
 	max-height: 220px;
 	overflow-y: auto;
-	background: var(--bg-color, #fff);
-	color: var(--text-color, #222);
-	border: 1px solid var(--border-color, #ccc);
+	text-align: left;
+	background: var(--bg-color);
+	color: var(--text-color);
+	border: 1px solid var(--border-color-strong);
 	border-radius: 4px;
-	box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.18);
-	z-index: 100000;
+	box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
+	z-index: 10000;
 	font-size: 13px;
+}
+
+.cross-filter-history li:hover,
+.cross-filter-history li.active {
+	background: var(--bg-color-icon-hover);
 }
 
 .cross-filter-history.hidden {
@@ -447,11 +460,6 @@ span.separator {
 	gap: 8px;
 }
 
-.cross-filter-history li:hover,
-.cross-filter-history li.active {
-	background: var(--highlight-bg, #e6f0fa);
-}
-
 .cross-filter-history .history-text {
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -460,14 +468,14 @@ span.separator {
 }
 
 .cross-filter-history .history-del {
-	color: #888;
+	color: var(--text-color-muted, #888);
 	padding: 0 4px;
 	border-radius: 3px;
 	flex-shrink: 0;
 }
 
 .cross-filter-history .history-del:hover {
-	color: #d00;
+	color: va(--text-color-warn, #d00);
 	background: rgba(0, 0, 0, 0.08);
 }
 

@@ -841,18 +841,19 @@ function outputTable(selector, result, option = {}) {
 		const tableWidth = (wtHiderWidth < wtHolderWidth) ? wtHiderWidth : wtHolderWidth;
 		const wtHolderHeight = parseFloat(wtHolder.height);
 		const wtHiderHeight = parseFloat(wtHider.height);
-		const sbarWidth = wtHiderHeight > wtHolderHeight ? scrollbarWidth : 0; // 垂直スクロールバーがある場合はスクロールバーの幅を設定
+		const sbarWidth = wtHiderHeight > wtHolderHeight ? scrollbarWidth : 0;
 		let options = {};
 		if (sbarWidth > 0 && pagination && (tableWidth + sbarWidth < wtHolderWidth)) {
-			options['width'] = tableWidth + sbarWidth; // ビューポートより幅が狭いテーブルは、テーブル右わきにスクロールバーが出るようテーブル幅を設定
+			options['width'] = tableWidth + sbarWidth;
 		}
 		const paginationHeight = pagination ? defPaginHeight : 0;
 		let rows = hot.countRows();
 		rows = rows < currentRowsWindow ? rows : currentRowsWindow;
 		const logicalHeight = rows * rowHeight + headerHeight;
-		const tableHeight = (wtHiderHeight < wtHolderHeight) ? wtHiderHeight : (wtHolderHeight > logicalHeight) ? wtHolderHeight : logicalHeight;
-		const sbarHeight = wtHiderWidth > wtHolderWidth ? scrollbarWidth : 0; // 水平スクロールバーがある場合はスクロールバーの高さを設定
-		options['height'] = tableHeight + paginationHeight + sbarHeight // ページネーション、水平スクロールバーの高さをテーブル高に加算
+		// wtHolderHeight が論理高さを超えて引きずられないよう logicalHeight を上限にする
+		const tableHeight = (wtHiderHeight < logicalHeight) ? wtHiderHeight : logicalHeight;
+		const sbarHeight = wtHiderWidth > wtHolderWidth ? scrollbarWidth : 0;
+		options['height'] = tableHeight + paginationHeight + sbarHeight;
 		hot.updateSettings(options);
 	}
 
