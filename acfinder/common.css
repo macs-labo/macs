@@ -652,3 +652,62 @@ input[type="radio"]:checked::after {
 .hidden {
 	display: none;
 }
+
+/* フィルター履歴共通 css */
+.cross-filter-history {
+	position: absolute;
+	left: 0;
+	bottom: 100%;
+	margin: 0 0 2px 0;
+	padding: 2px 0;
+	list-style: none;
+	min-width: 100%;
+	max-width: 360px;
+	max-height: 220px;
+	overflow-y: auto;
+	text-align: left;
+	background: var(--bg-color);
+	color: var(--text-color);
+	border: 1px solid var(--border-color-strong);
+	border-radius: 4px;
+	box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
+	z-index: 10000;
+	font-size: 13px;
+}
+
+.cross-filter-history li:hover,
+.cross-filter-history li.active {
+	background: var(--bg-color-icon-hover);
+}
+
+.cross-filter-history.hidden {
+	display: none;
+}
+
+.cross-filter-history li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 5px 8px;
+	cursor: pointer;
+	gap: 8px;
+}
+
+.cross-filter-history .history-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	flex: 1;
+}
+
+.cross-filter-history .history-del {
+	color: var(--text-color-muted, #888);
+	padding: 0 4px;
+	border-radius: 3px;
+	flex-shrink: 0;
+}
+
+.cross-filter-history .history-del:hover {
+	color: va(--text-color-warn, #d00);
+	background: rgba(0, 0, 0, 0.08);
+}
