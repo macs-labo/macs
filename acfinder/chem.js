@@ -25,7 +25,7 @@ class FilterHistoryHelper {
 				form.style.position = 'relative';
 			}
 			this.listEl = document.createElement('ul');
-			this.listEl.className = 'cross-filter-history hidden';
+			this.listEl.className = 'filter-history hidden';
 			if (this.downward) {
 				this.listEl.style.top = '100%';
 				this.listEl.style.bottom = 'auto';

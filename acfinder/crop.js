@@ -1,5 +1,224 @@
-/* 作物ツリー表示 */
+/**
+ * フィルター履歴管理ヘルパークラス（PCキーボード上下選択・タッチ選択/削除対応）
+ */
+if (typeof FilterHistoryHelper === 'undefined') {
+	window.FilterHistoryHelper = class FilterHistoryHelper {
+		constructor(inputEl, buttonEl, onExecuteCallback, options = {}) {
+			this.input = inputEl;
+			this.button = buttonEl;
+			this.onExecute = onExecuteCallback;
+			this.storageKey = options.storageKey || 'filterHistory';
+			this.maxItems = options.maxItems || 30;
+			this.downward = options.downward !== false;
+			this.selectedIndex = -1;
+			this.listEl = null;
 
+			if (!this.input || !this.button) return;
+			this._initDom();
+			this._setupEvents();
+		}
+
+		_initDom() {
+			this.input.setAttribute('autocomplete', 'off');
+			const form = this.input.closest('form') || this.input.parentElement;
+			if (form) {
+				if (getComputedStyle(form).position === 'static') {
+					form.style.position = 'relative';
+				}
+				this.listEl = document.createElement('ul');
+				this.listEl.className = 'filter-history hidden';
+				if (this.downward) {
+					this.listEl.style.top = '100%';
+					this.listEl.style.bottom = 'auto';
+					this.listEl.style.margin = '2px 0 0 0';
+					this.listEl.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.25)';
+				}
+				form.appendChild(this.listEl);
+			}
+		}
+
+		getHistory() {
+			try {
+				const raw = localStorage.getItem(this.storageKey);
+				const list = raw ? JSON.parse(raw) : [];
+				return Array.isArray(list) ? list : [];
+			} catch (e) {
+				return [];
+			}
+		}
+
+		save(term) {
+			const trimmed = term.trim();
+			if (!trimmed) return;
+			let list = this.getHistory().filter(item => item !== trimmed);
+			list.unshift(trimmed);
+			if (list.length > this.maxItems) {
+				list = list.slice(0, this.maxItems);
+			}
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		remove(term) {
+			const list = this.getHistory().filter(item => item !== term);
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		render(filterKeyword = '') {
+			if (!this.listEl) return;
+			const allHistory = this.getHistory();
+			const kw = filterKeyword.trim().toLowerCase();
+			const filtered = kw
+				? allHistory.filter(item => item.toLowerCase().includes(kw))
+				: allHistory;
+
+			this.selectedIndex = -1;
+			if (filtered.length === 0) {
+				this.listEl.innerHTML = '';
+				this.listEl.classList.add('hidden');
+				return;
+			}
+
+			this.listEl.innerHTML = filtered.map((item, idx) => {
+				const escaped = item
+					.replace(/&/g, '&amp;')
+					.replace(/</g, '&lt;')
+					.replace(/>/g, '&gt;')
+					.replace(/"/g, '&quot;');
+				return `<li data-index="${idx}" data-value="${escaped}">
+					<span class="history-text">${escaped}</span>
+					<span class="history-del" title="履歴から削除">×</span>
+				</li>`;
+			}).join('');
+			this.listEl.classList.remove('hidden');
+		}
+
+		hide() {
+			if (!this.listEl) return;
+			this.listEl.classList.add('hidden');
+			this.selectedIndex = -1;
+		}
+
+		_updateSelection(items) {
+			items.forEach((li, idx) => {
+				const active = idx === this.selectedIndex;
+				li.classList.toggle('active', active);
+				if (active) {
+					li.scrollIntoView({ block: 'nearest' });
+					this.input.value = li.dataset.value;
+					if (this.button && this.button.textContent === '解除') {
+						this.button.textContent = '絞込';
+					}
+				}
+			});
+		}
+
+		_setupEvents() {
+			const defaultBtnText = '絞込';
+
+			this.button.addEventListener('click', () => this.onExecute(true));
+			this.button.addEventListener('mousedown', (e) => {
+				if (document.activeElement === this.input) e.preventDefault();
+			});
+
+			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
+
+			this.input.addEventListener('focus', () => {
+				this.render(this.input.value);
+			});
+			this.input.addEventListener('click', () => {
+				if (this.listEl && this.listEl.classList.contains('hidden')) {
+					this.render(this.input.value);
+				}
+			});
+
+			this.input.addEventListener('input', (e) => {
+				const val = e.target.value;
+				if (val === '') {
+					if (typeof isMobile === 'undefined' || !isMobile) {
+						this.onExecute(false);
+					} else {
+						this.button.textContent = defaultBtnText;
+					}
+					this.render('');
+				} else {
+					if (this.button.textContent === '解除') {
+						this.button.textContent = defaultBtnText;
+					}
+					this.render(val);
+				}
+			});
+
+			this.input.addEventListener('keydown', (e) => {
+				if (!this.listEl) return;
+				const isHidden = this.listEl.classList.contains('hidden');
+				const items = Array.from(this.listEl.querySelectorAll('li'));
+
+				if (e.key === 'ArrowDown') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex + 1) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'ArrowUp') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'Escape') {
+					if (!isHidden) {
+						e.preventDefault();
+						this.hide();
+					}
+				} else if (e.key === 'Enter') {
+					e.preventDefault();
+					this.onExecute(true);
+				}
+			});
+
+			if (this.listEl) {
+				this.listEl.addEventListener('mousedown', (e) => {
+					e.preventDefault();
+					const delBtn = e.target.closest('.history-del');
+					const li = e.target.closest('li');
+					if (!li) return;
+
+					const val = li.dataset.value;
+					if (delBtn) {
+						this.remove(val);
+						this.render(this.input.value);
+					} else {
+						this.input.value = val;
+						if (this.button.textContent === '解除') {
+							this.button.textContent = defaultBtnText;
+						}
+						this.onExecute(true);
+					}
+				});
+			}
+
+			this.input.addEventListener('blur', () => {
+				this.hide();
+			});
+		}
+	};
+}
+
+/* 作物ツリー表示 */
 // m_sakumotsu 検索結果から作物ツリー生成
 function buildCropTree(sqlResult) {
 	// idsakuからclass cまでのID部分を取得し、残りを0埋めした構造IDを返す
@@ -240,7 +459,7 @@ class CropTreeManager {
 			${methodHtml}
 			<h3>作物名選択</h3>
 			<form id="filterForm${idSuffix}" class="inputbar" onsubmit="return false;">
-				<input type="text" id="filterInput${idSuffix}" name="filterInput" placeholder="絞込作物名" title="指定例： [なす]部分一致 [:なす]前方一致 [なす:]後方一致 [:なす:]完全一致" autocomplete="on" />
+				<input type="text" id="filterInput${idSuffix}" name="filterInput" placeholder="絞込作物名" title="指定例： [なす]部分一致 [:なす]前方一致 [なす:]後方一致 [:なす:]完全一致" autocomplete="off" />
 				<button type="button" id="filterButton${idSuffix}">絞込</button>
 			</form>
 			<div class="treebox">
@@ -369,42 +588,35 @@ class CropTreeManager {
 
 		// フィルタ
 		let isFiltering = false;
-		this.doFilter = async () => {
+		let historyHelper = null;
+		this.doFilter = async (saveHistory = true) => {
 			if (isFiltering) return;
 			isFiltering = true;
 			if (filterButton.textContent === '解除') filterInput.value = '';
 			const val = filterInput.value;
-			filterButton.textContent = val === '' ? '絞込' : '解除';
+			filterButton.textContent = val.trim() === '' ? '絞込' : '解除';
 
-			// 描画を確実に行わせるため、waiting() を利用して一旦制御をブラウザに戻します。
-			// これにより「絞込」から「解除」への表示変更や、ローディング表示が即座に反映されます。
 			await waiting(true, '絞り込み中...');
 
 			try {
-				this._applyFilter(val);
+				const matchedCount = this._applyFilter(val);
+				if (historyHelper) historyHelper.hide();
+				if (saveHistory && val.trim() !== '' && matchedCount > 0 && historyHelper) {
+					historyHelper.save(val);
+				}
 				if (filterButton.textContent === '解除') filterInput.blur();
 			} finally {
 				isFiltering = false;
 				await waiting(false);
 			}
 		};
-		// ボタンクリック時に入力欄の blur による change イベントの重複発火を防止します
-		filterButton.addEventListener('mousedown', (e) => {
-			if (document.activeElement === filterInput) e.preventDefault();
-		});
-		filterButton.addEventListener('click', this.doFilter);
-		filterInput.addEventListener('change', this.doFilter);
-		filterInput.addEventListener('input', (e) => {
-			if (e.target.value === '') {
-				if (typeof isMobile === 'undefined' || !isMobile) {
-					this.doFilter();
-				} else {
-					filterButton.textContent = '絞込';
-				}
-			} else {
-				if (filterButton.textContent === '解除') filterButton.textContent = '絞込';
-			}
-		});
+
+		historyHelper = new FilterHistoryHelper(
+			filterInput,
+			filterButton,
+			(saveHistory) => this.doFilter(saveHistory),
+			{ storageKey: 'cropFilterHistory', downward: true }
+		);
 		filterForm.addEventListener('submit', (e) => e.preventDefault());
 
 		// 全解除
@@ -461,7 +673,7 @@ class CropTreeManager {
 		if (filterInput) {
 			if (!crops && this.checkedCrops.length > 0) crops = this.checkedCrops.map(item => item.sakumotsu).join(' ');
 			filterInput.value = crops.replaceAll(',', ' ');
-			this.doFilter();
+			this.doFilter(false);
 		}
 	}
 
@@ -501,6 +713,7 @@ class CropTreeManager {
 			});
 		}
 		tree.update();
+		return matchedNodes.size;
 	}
 
 	clearAll(silent = false) {

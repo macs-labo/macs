@@ -654,7 +654,7 @@ input[type="radio"]:checked::after {
 }
 
 /* フィルター履歴共通 css */
-.cross-filter-history {
+.filter-history {
 	position: absolute;
 	left: 0;
 	bottom: 100%;
@@ -675,16 +675,16 @@ input[type="radio"]:checked::after {
 	font-size: 13px;
 }
 
-.cross-filter-history li:hover,
-.cross-filter-history li.active {
+.filter-history li:hover,
+.filter-history li.active {
 	background: var(--bg-color-icon-hover);
 }
 
-.cross-filter-history.hidden {
+.filter-history.hidden {
 	display: none;
 }
 
-.cross-filter-history li {
+.filter-history li {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -693,21 +693,21 @@ input[type="radio"]:checked::after {
 	gap: 8px;
 }
 
-.cross-filter-history .history-text {
+.filter-history .history-text {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	flex: 1;
 }
 
-.cross-filter-history .history-del {
+.filter-history .history-del {
 	color: var(--text-color-muted, #888);
 	padding: 0 4px;
 	border-radius: 3px;
 	flex-shrink: 0;
 }
 
-.cross-filter-history .history-del:hover {
+.filter-history .history-del:hover {
 	color: va(--text-color-warn, #d00);
 	background: rgba(0, 0, 0, 0.08);
 }

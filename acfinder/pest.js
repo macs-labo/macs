@@ -1,4 +1,224 @@
 /**
+ * フィルター履歴管理ヘルパークラス（PCキーボード上下選択・タッチ選択/削除対応）
+ */
+if (typeof FilterHistoryHelper === 'undefined') {
+	window.FilterHistoryHelper = class FilterHistoryHelper {
+		constructor(inputEl, buttonEl, onExecuteCallback, options = {}) {
+			this.input = inputEl;
+			this.button = buttonEl;
+			this.onExecute = onExecuteCallback;
+			this.storageKey = options.storageKey || 'filterHistory';
+			this.maxItems = options.maxItems || 30;
+			this.downward = options.downward !== false;
+			this.selectedIndex = -1;
+			this.listEl = null;
+
+			if (!this.input || !this.button) return;
+			this._initDom();
+			this._setupEvents();
+		}
+
+		_initDom() {
+			this.input.setAttribute('autocomplete', 'off');
+			const form = this.input.closest('form') || this.input.parentElement;
+			if (form) {
+				if (getComputedStyle(form).position === 'static') {
+					form.style.position = 'relative';
+				}
+				this.listEl = document.createElement('ul');
+				this.listEl.className = 'filter-history hidden';
+				if (this.downward) {
+					this.listEl.style.top = '100%';
+					this.listEl.style.bottom = 'auto';
+					this.listEl.style.margin = '2px 0 0 0';
+					this.listEl.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.25)';
+				}
+				form.appendChild(this.listEl);
+			}
+		}
+
+		getHistory() {
+			try {
+				const raw = localStorage.getItem(this.storageKey);
+				const list = raw ? JSON.parse(raw) : [];
+				return Array.isArray(list) ? list : [];
+			} catch (e) {
+				return [];
+			}
+		}
+
+		save(term) {
+			const trimmed = term.trim();
+			if (!trimmed) return;
+			let list = this.getHistory().filter(item => item !== trimmed);
+			list.unshift(trimmed);
+			if (list.length > this.maxItems) {
+				list = list.slice(0, this.maxItems);
+			}
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		remove(term) {
+			const list = this.getHistory().filter(item => item !== term);
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		render(filterKeyword = '') {
+			if (!this.listEl) return;
+			const allHistory = this.getHistory();
+			const kw = filterKeyword.trim().toLowerCase();
+			const filtered = kw
+				? allHistory.filter(item => item.toLowerCase().includes(kw))
+				: allHistory;
+
+			this.selectedIndex = -1;
+			if (filtered.length === 0) {
+				this.listEl.innerHTML = '';
+				this.listEl.classList.add('hidden');
+				return;
+			}
+
+			this.listEl.innerHTML = filtered.map((item, idx) => {
+				const escaped = item
+					.replace(/&/g, '&amp;')
+					.replace(/</g, '&lt;')
+					.replace(/>/g, '&gt;')
+					.replace(/"/g, '&quot;');
+				return `<li data-index="${idx}" data-value="${escaped}">
+					<span class="history-text">${escaped}</span>
+					<span class="history-del" title="履歴から削除">×</span>
+				</li>`;
+			}).join('');
+			this.listEl.classList.remove('hidden');
+		}
+
+		hide() {
+			if (!this.listEl) return;
+			this.listEl.classList.add('hidden');
+			this.selectedIndex = -1;
+		}
+
+		_updateSelection(items) {
+			items.forEach((li, idx) => {
+				const active = idx === this.selectedIndex;
+				li.classList.toggle('active', active);
+				if (active) {
+					li.scrollIntoView({ block: 'nearest' });
+					this.input.value = li.dataset.value;
+					if (this.button && this.button.textContent === '解除') {
+						this.button.textContent = '絞込';
+					}
+				}
+			});
+		}
+
+		_setupEvents() {
+			const defaultBtnText = '絞込';
+
+			this.button.addEventListener('click', () => this.onExecute(true));
+			this.button.addEventListener('mousedown', (e) => {
+				if (document.activeElement === this.input) e.preventDefault();
+			});
+
+			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
+
+			this.input.addEventListener('focus', () => {
+				this.render(this.input.value);
+			});
+			this.input.addEventListener('click', () => {
+				if (this.listEl && this.listEl.classList.contains('hidden')) {
+					this.render(this.input.value);
+				}
+			});
+
+			this.input.addEventListener('input', (e) => {
+				const val = e.target.value;
+				if (val === '') {
+					if (typeof isMobile === 'undefined' || !isMobile) {
+						this.onExecute(false);
+					} else {
+						this.button.textContent = defaultBtnText;
+					}
+					this.render('');
+				} else {
+					if (this.button.textContent === '解除') {
+						this.button.textContent = defaultBtnText;
+					}
+					this.render(val);
+				}
+			});
+
+			this.input.addEventListener('keydown', (e) => {
+				if (!this.listEl) return;
+				const isHidden = this.listEl.classList.contains('hidden');
+				const items = Array.from(this.listEl.querySelectorAll('li'));
+
+				if (e.key === 'ArrowDown') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex + 1) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'ArrowUp') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'Escape') {
+					if (!isHidden) {
+						e.preventDefault();
+						this.hide();
+					}
+				} else if (e.key === 'Enter') {
+					e.preventDefault();
+					this.onExecute(true);
+				}
+			});
+
+			if (this.listEl) {
+				this.listEl.addEventListener('mousedown', (e) => {
+					e.preventDefault();
+					const delBtn = e.target.closest('.history-del');
+					const li = e.target.closest('li');
+					if (!li) return;
+
+					const val = li.dataset.value;
+					if (delBtn) {
+						this.remove(val);
+						this.render(this.input.value);
+					} else {
+						this.input.value = val;
+						if (this.button.textContent === '解除') {
+							this.button.textContent = defaultBtnText;
+						}
+						this.onExecute(true);
+					}
+				});
+			}
+
+			this.input.addEventListener('blur', () => {
+				this.hide();
+			});
+		}
+	};
+}
+
+/**
  * 病害虫リスト管理クラス
  */
 class PestListManager {
@@ -48,7 +268,7 @@ class PestListManager {
 			<h3>${title}</h3>
 			<form class="inputbar" onsubmit="return false">
 				${categoryHtml}
-				<input type="text" name="byochuInput" placeholder="病害虫名等で絞込" autocomplete="on" />
+				<input type="text" name="byochuInput" placeholder="病害虫名等で絞込" autocomplete="off" />
 				<button type="button" name="byochuButton">${btnText}</button>
 			</form>
 			<div class="allItemsContainer operator">
@@ -86,30 +306,16 @@ class PestListManager {
 	}
 
 	_setupListeners() {
-		const btnText = '絞込';
-		// 絞込ボタン
-		this.filterButton.addEventListener('click', () => this._handleFilter());
-		// フィルタ入力 (Enter または Change)
-		this.filterButton.addEventListener('mousedown', (e) => {
-			// ボタンクリック時に入力欄の blur による重複発火を防止
-			if (document.activeElement === this.filterInput) e.preventDefault();
-		});
-		this.filterInput.addEventListener('change', () => this._handleFilter());
-		this.filterInput.addEventListener('input', (e) => {
-			if (e.target.value === '') {
-				if (typeof isMobile === 'undefined' || !isMobile) {
-					this._handleFilter();
-				} else {
-					this.filterButton.textContent = btnText;
-				}
-			} else {
-				if (this.filterButton.textContent === '解除') this.filterButton.textContent = btnText;
-			}
-		});
+		this.historyHelper = new FilterHistoryHelper(
+			this.filterInput,
+			this.filterButton,
+			(saveHistory) => this._handleFilter(saveHistory),
+			{ storageKey: 'pestFilterHistory', downward: true }
+		);
 
 		// 区分フィルター
 		if (this.filterCategory) {
-			this.filterCategory.addEventListener('change', () => this._handleFilter());
+			this.filterCategory.addEventListener('change', () => this._handleFilter(false));
 		}
 
 		// 全解除
@@ -139,7 +345,7 @@ class PestListManager {
 		});
 	}
 
-	async _handleFilter() {
+	async _handleFilter(saveHistory = true) {
 		if (this.isFiltering) return;
 		this.isFiltering = true;
 		const btnText = '絞込';
@@ -151,10 +357,17 @@ class PestListManager {
 		// 絞り込み中に例外が起きても、表示と状態が残らないようにする
 		try {
 			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
-			this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
+			const val = this.filterInput ? this.filterInput.value : '';
+			const isNoData = this.filter(val, this.filterCategory?.value || '');
+			if (this.historyHelper) this.historyHelper.hide();
+
+			// 1件以上ヒットし、ユーザー操作による検索の場合のみ履歴保存
+			if (saveHistory && val.trim() !== '' && !isNoData && this.historyHelper) {
+				this.historyHelper.save(val);
+			}
 
 			if (this.filterButton && this.filterInput) {
-				this.filterButton.textContent = this.filterInput.value.trim() === '' ? btnText : '解除';
+				this.filterButton.textContent = val.trim() === '' ? btnText : '解除';
 			}
 			if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
 		} finally {
@@ -277,7 +490,7 @@ class PestListManager {
 
 		// filter() 実行
 		this.filterInput.value = pests;
-		await this._handleFilter();
+		await this._handleFilter(false);
 	}
 
 	_escapeRegExp(str) {

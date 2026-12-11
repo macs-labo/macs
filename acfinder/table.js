@@ -329,7 +329,7 @@ function outputTable(selector, result, option = {}) {
 			<form class="inputbar cross-filter-form" onsubmit="return false" style="position: relative;">
 				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(スペース区切AND)" autocomplete="off" />
 				<button type="button" name="crossFilterButton">絞込</button>
-				<ul class="cross-filter-history hidden"></ul>
+				<ul class="filter-history hidden"></ul>
 			</form>
 		</span>
 		<span class="footer_text"></span>
@@ -341,7 +341,7 @@ function outputTable(selector, result, option = {}) {
 	const footerFilter = footer.querySelector('.footer_filter');
 	const crossFilterInput = footer.querySelector('input[name="crossFilterInput"]');
 	const crossFilterButton = footer.querySelector('button[name="crossFilterButton"]');
-	const crossFilterHistoryList = footer.querySelector('.cross-filter-history');
+	const crossFilterHistoryList = footer.querySelector('.filter-history');
 	const footerText = footer.querySelector('.footer_text');
 	const exportButtons = {};
 	buttons.forEach(button => {
