@@ -327,7 +327,7 @@ function outputTable(selector, result, option = {}) {
 		</span>
 		<span class="footer_filter" style="display: none;">
 			<form class="inputbar cross-filter-form" onsubmit="return false" style="position: relative;">
-				<input type="text" name="crossFilterInput" placeholder="全列横断絞込(スペース区切AND)" autocomplete="off" />
+				<input type="text" name="crossFilterInput" placeholder="全列横断絞込" autocomplete="off" />
 				<button type="button" name="crossFilterButton">絞込</button>
 				<ul class="filter-history hidden"></ul>
 			</form>
