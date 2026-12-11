@@ -1077,45 +1077,6 @@ function outputTable(selector, result, option = {}) {
 		filtersPlugin.filter();
 	}
 
-	function handleCrossFilter() {
-		if (isCrossFiltering || !crossFilterInput || !crossFilterButton) return;
-		isCrossFiltering = true;
-		try {
-			if (crossFilterButton.textContent === '解除') {
-				crossFilterInput.value = '';
-			}
-			const val = crossFilterInput.value;
-			applyCrossFilter(val);
-
-			crossFilterButton.textContent = val.trim() === '' ? '絞込' : '解除';
-			if (crossFilterButton.textContent === '解除') {
-				crossFilterInput.blur();
-			}
-		} finally {
-			isCrossFiltering = false;
-		}
-	}
-
-	if (crossFilterButton && crossFilterInput) {
-		const defaultBtnText = '絞込';
-		crossFilterButton.addEventListener('click', handleCrossFilter);
-		crossFilterButton.addEventListener('mousedown', (e) => {
-			if (document.activeElement === crossFilterInput) e.preventDefault();
-		});
-		crossFilterInput.addEventListener('change', handleCrossFilter);
-		crossFilterInput.addEventListener('input', (e) => {
-			if (e.target.value === '') {
-				if (typeof isMobile === 'undefined' || !isMobile) {
-					handleCrossFilter();
-				} else {
-					crossFilterButton.textContent = defaultBtnText;
-				}
-			} else if (crossFilterButton.textContent === '解除') {
-				crossFilterButton.textContent = defaultBtnText;
-			}
-		});
-	}
-
 	let historySelectedIndex = -1;
 
 	function renderCrossFilterHistory(filterKeyword = '') {

@@ -306,6 +306,7 @@ class PestListManager {
 	}
 
 	_setupListeners() {
+		// 既存のリスナーが残っていたら削除し、FilterHistoryHelper のみに統一
 		this.historyHelper = new FilterHistoryHelper(
 			this.filterInput,
 			this.filterButton,
@@ -323,26 +324,6 @@ class PestListManager {
 
 		// ソート
 		this.sortSelect.addEventListener('change', () => this.sort(this.sortSelect.value));
-	}
-
-	/**
-	 * コンテナに対するイベントデリゲーション
-	 */
-	_setupDelegatedListeners() {
-		this.container.addEventListener('change', (e) => {
-			const target = e.target;
-			if (target && target.type === 'checkbox' && target.dataset.id) {
-				const id = target.dataset.id;
-				if (target.checked) {
-					this.checkedPests.push({ id: id, byochu: target.value });
-				} else {
-					this.checkedPests = this.checkedPests.filter(p => p.id !== id);
-				}
-				this.clearAllCheckbox.checked = this.checkedPests.length > 0;
-				this.clearAllCheckbox.disabled = this.checkedPests.length === 0;
-				if (this.onChangeCallback) this.onChangeCallback(this.checkedPests);
-			}
-		});
 	}
 
 	async _handleFilter(saveHistory = true) {
