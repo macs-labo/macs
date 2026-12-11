@@ -182,13 +182,25 @@ class ChemListManager {
 	filter(inputText = '', catText = '') {
 		// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
 		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
-		const filtersOrg = inputText.toHan().trim().split(/\s+/).filter(Boolean);
-		// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
-		const filtersHira = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
-		const filters = filtersOrg.map((val, i) => {
-			const org = toRegExpSource(val, 'c');
-			return `${org}|${toRegExpSource(filtersHira[i] || val, 'r') || org}`;
+
+		// 1. 半角化・'|' 前後の空白詰めを行い、スペース区切り（AND単位）に分割
+		const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
+		const andTerms = hanText.split(/\s+/).filter(Boolean);
+
+		// 2. 各AND単位の中を '|' で分割し、ORパターン正規表現を生成
+		const regexes = andTerms.map(andTerm => {
+			const orTerms = andTerm.split('|').filter(Boolean);
+			const patterns = orTerms.map(term => {
+				const org = toRegExpSource(term, 'c');
+				// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
+				const hiraNorm = strNormalize(term).replaceAll('。', '.');
+				const hira = toRegExpSource(hiraNorm, 'r') || org;
+				return `${org}|${hira}`;
+			});
+			return new RegExp(`(?:${patterns.join('|')})`);
 		});
+
+		const catRegex = catText === '' ? null : new RegExp(catText);
 
 		let isNoData = true;
 		let visibleCount = 0;
@@ -216,13 +228,11 @@ class ChemListManager {
 
 			// 通常アイテムの判定
 			// カテゴリーマッチ判定
-			const matchesCat = catText === '' || !!item.dataset.info.match(new RegExp(catText));
-			// テキストマッチ判定 (AND検索)
+			const matchesCat = !catRegex || catRegex.test(item.dataset.info);
+			// テキストマッチ判定 (空白AND / |OR検索)
 			// data-extra は文字絞込のみの対象(区分の判定には使わない)
 			const target = strconv(item.dataset.extra ? `${item.dataset.info}|${item.dataset.extra}` : item.dataset.info);
-			const matchesText = filters.length === 0 || filters.every(f => {
-				return !!target.match(new RegExp(f));
-			});
+			const matchesText = regexes.length === 0 || regexes.every(re => re.test(target));
 
 			const visible = matchesCat && matchesText;
 			item.classList.toggle('hidden', !visible);
@@ -478,7 +488,7 @@ class ChemDetailManager {
 	}
 
 	/**
-	 * 適用カードの絞り込みと一致箇所のハイライト
+	 * 適用カードの絞り込みと一致箇所のハイライト（空白AND ＋ |OR対応）
 	 * @param {string} inputText
 	 */
 	filter(inputText = '') {
@@ -486,17 +496,31 @@ class ChemDetailManager {
 		const cards = this.container.querySelectorAll('.usage-card');
 		const totalCount = cards.length;
 
-		// ChemListManager と同一の正規化・正規表現生成ロジック
+		// メタキャラクタをエスケープして strconv で正規化
 		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
-		const filtersOrg = inputText.toHan().trim().split(/\s+/).filter(Boolean);
-		const filtersHira = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
-		const filters = filtersOrg.map((val, i) => {
-			const org = toRegExpSource(val, 'c');
-			return `${org}|${toRegExpSource(filtersHira[i] || val, 'r') || org}`;
+
+		// 1. 半角化・'|' 前後の空白詰めを行い、スペース区切り（AND単位）に分割
+		const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
+		const andTerms = hanText.split(/\s+/).filter(Boolean);
+
+		// 2. 各AND単位の中を '|' で分割し、ORパターン文字列を生成
+		const allHighlightPatterns = [];
+		const regexes = andTerms.map(andTerm => {
+			const orTerms = andTerm.split('|').filter(Boolean);
+			const patterns = orTerms.map(term => {
+				const org = toRegExpSource(term, 'c');
+				const hiraNorm = strNormalize(term).replaceAll('。', '.');
+				const hira = toRegExpSource(hiraNorm, 'r') || org;
+				return `${org}|${hira}`;
+			});
+			allHighlightPatterns.push(...patterns);
+			return new RegExp(`(?:${patterns.join('|')})`);
 		});
 
-		const regexes = filters.map(f => new RegExp(f));
-		const combinedRegex = filters.length > 0 ? new RegExp(`(${filters.join('|')})`, 'g') : null;
+		// ハイライト用正規表現（ORで指定されたすべての語をまとめてハイライト）
+		const combinedRegex = allHighlightPatterns.length > 0
+			? new RegExp(`(${allHighlightPatterns.join('|')})`, 'g')
+			: null;
 
 		let visibleCount = 0;
 
@@ -538,27 +562,48 @@ class ChemDetailManager {
 
 	/**
 	 * HTMLタグ（<br>等）を壊さずにテキスト部分のみハイライトする
+	 * strconv による文字数変化（濁点結合・全半角変換等）でも位置ズレしないようマッピングを行う
 	 */
 	_highlightHtml(htmlStr, regex) {
 		return htmlStr.split(/(<[^>]+>)/g).map(part => {
-			if (part.startsWith('<')) return part;
-			// 原文と strconv 変換後文字列のインデックス対応を保って置換
-			const normPart = strconv(part);
+			if (part.startsWith('<') || part === '') return part;
+
+			// 元の文字列(part)と正規化後文字列(normPart)のインデックス対応表を構築
+			let normPart = '';
+			const indexMap = []; // indexMap[normIndex] = origIndex
+			let origIdx = 0;
+
+			// サロゲートペアや結合濁点も考慮して1文字ずつ走査
+			for (const ch of part) {
+				const normCh = strconv(ch);
+				for (let k = 0; k < normCh.length; k++) {
+					indexMap.push(origIdx);
+				}
+				normPart += normCh;
+				origIdx += ch.length;
+			}
+			indexMap.push(part.length); // 終端インデックス
+
 			let result = '';
-			let lastIdx = 0;
+			let lastOrigIdx = 0;
 			regex.lastIndex = 0;
 			let match;
+
 			while ((match = regex.exec(normPart)) !== null) {
 				if (match[0].length === 0) {
 					regex.lastIndex++;
 					continue;
 				}
-				const start = match.index;
-				const end = start + match[0].length;
-				result += part.slice(lastIdx, start) + `<mark class="detail-highlight">${part.slice(start, end)}</mark>`;
-				lastIdx = end;
+				const origStart = indexMap[match.index];
+				const origEnd = indexMap[match.index + match[0].length];
+
+				if (origStart !== undefined && origEnd !== undefined && origStart >= lastOrigIdx) {
+					result += part.slice(lastOrigIdx, origStart)
+						+ `<mark class="detail-highlight">${part.slice(origStart, origEnd)}</mark>`;
+					lastOrigIdx = origEnd;
+				}
 			}
-			return result + part.slice(lastIdx);
+			return result + part.slice(lastOrigIdx);
 		}).join('');
 	}
 
