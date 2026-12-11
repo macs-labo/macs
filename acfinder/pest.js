@@ -121,12 +121,17 @@ if (typeof FilterHistoryHelper === 'undefined') {
 		_setupEvents() {
 			const defaultBtnText = '絞込';
 
-			this.button.addEventListener('click', () => this.onExecute(true));
-			this.button.addEventListener('mousedown', (e) => {
-				if (document.activeElement === this.input) e.preventDefault();
+			this.button.addEventListener('click', (e) => {
+				e.preventDefault();
+				this.onExecute(true);
 			});
 
-			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
+			// change イベントは Enter キーやフォーカスアウト時に発火する
+			this.input.addEventListener('change', (e) => {
+				// ボタンが「解除」状態のときの blur による誤発火（全解除されてしまう現象）を防ぐ
+				if (this.button.textContent === '解除') return;
+				this.onExecute(e.isTrusted);
+			});
 
 			this.input.addEventListener('focus', () => {
 				this.render(this.input.value);
@@ -153,63 +158,6 @@ if (typeof FilterHistoryHelper === 'undefined') {
 					this.render(val);
 				}
 			});
-
-			this.input.addEventListener('keydown', (e) => {
-				if (!this.listEl) return;
-				const isHidden = this.listEl.classList.contains('hidden');
-				const items = Array.from(this.listEl.querySelectorAll('li'));
-
-				if (e.key === 'ArrowDown') {
-					e.preventDefault();
-					if (isHidden) {
-						this.render(this.input.value);
-						return;
-					}
-					if (items.length > 0) {
-						this.selectedIndex = (this.selectedIndex + 1) % items.length;
-						this._updateSelection(items);
-					}
-				} else if (e.key === 'ArrowUp') {
-					e.preventDefault();
-					if (isHidden) {
-						this.render(this.input.value);
-						return;
-					}
-					if (items.length > 0) {
-						this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
-						this._updateSelection(items);
-					}
-				} else if (e.key === 'Escape') {
-					if (!isHidden) {
-						e.preventDefault();
-						this.hide();
-					}
-				} else if (e.key === 'Enter') {
-					e.preventDefault();
-					this.onExecute(true);
-				}
-			});
-
-			if (this.listEl) {
-				this.listEl.addEventListener('mousedown', (e) => {
-					e.preventDefault();
-					const delBtn = e.target.closest('.history-del');
-					const li = e.target.closest('li');
-					if (!li) return;
-
-					const val = li.dataset.value;
-					if (delBtn) {
-						this.remove(val);
-						this.render(this.input.value);
-					} else {
-						this.input.value = val;
-						if (this.button.textContent === '解除') {
-							this.button.textContent = defaultBtnText;
-						}
-						this.onExecute(true);
-					}
-				});
-			}
 
 			this.input.addEventListener('blur', () => {
 				this.hide();
@@ -324,6 +272,26 @@ class PestListManager {
 
 		// ソート
 		this.sortSelect.addEventListener('change', () => this.sort(this.sortSelect.value));
+	}
+
+	/**
+	 * コンテナに対するイベントデリゲーション
+	 */
+	_setupDelegatedListeners() {
+		this.container.addEventListener('change', (e) => {
+			const target = e.target;
+			if (target && target.type === 'checkbox' && target.dataset.id) {
+				const id = target.dataset.id;
+				if (target.checked) {
+					this.checkedPests.push({ id: id, byochu: target.value });
+				} else {
+					this.checkedPests = this.checkedPests.filter(p => p.id !== id);
+				}
+				this.clearAllCheckbox.checked = this.checkedPests.length > 0;
+				this.clearAllCheckbox.disabled = this.checkedPests.length === 0;
+				if (this.onChangeCallback) this.onChangeCallback(this.checkedPests);
+			}
+		});
 	}
 
 	async _handleFilter(saveHistory = true) {
