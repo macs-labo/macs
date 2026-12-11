@@ -504,10 +504,12 @@ class ChemDetailManager {
 				prevBar.remove();
 			}
 			parentContainer.insertAdjacentHTML('beforebegin', `
-				<form class="inputbar detail-filter-bar no-swipe" onsubmit="return false">
-					<input type="text" name="detailFilterInput" placeholder="${placeholder}" autocomplete="off" />
-					<button type="button" name="detailFilterButton">絞込</button>
-				</form>
+				<div class="detail-filter-container">
+					<form class="inputbar detail-filter-bar no-swipe" onsubmit="return false">
+						<input type="text" name="detailFilterInput" placeholder="${placeholder}" autocomplete="off" />
+						<button type="button" name="detailFilterButton">絞込</button>
+					</form>
+				</div>
 			`);
 			this.filterBar = parentContainer.previousElementSibling;
 			this.filterInput = this.filterBar.querySelector('input[name="detailFilterInput"]');
