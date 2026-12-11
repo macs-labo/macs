@@ -52,7 +52,7 @@ h4 {
 	padding: 0;
 	width: 100%;
 	font-size: 12px;
-	overflow: hidden;
+	overflow: visible; /* hidden だと履歴ドロップダウンが切り取られるため visible に変更 */
 	gap: 2px;
 }
 
@@ -69,6 +69,13 @@ h4 {
 
 span.separator {
 	color: var(--border-color);
+}
+
+.footer_text {
+	display: flex;
+	flex-grow: 1;
+	min-width: 0;
+	overflow: hidden;
 }
 
 .footer_text span {
