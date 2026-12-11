@@ -147,7 +147,7 @@ async function searchCrop(skipPestUpdate = false) {
 
 	// 病害虫フィルタ条件の構築
 	let pestCte = '';
-	let pestFilter = '';
+	//let pestFilter = '';
 	if (checkedPests.length > 0) {
 		const results = checkedPests.map(pest => {
 			const cond = pest.id.includes('%') ? `idbyochu like '${pest.id}'` : `byochu2 = '${pest.byochu}'`;
@@ -158,7 +158,7 @@ async function searchCrop(skipPestUpdate = false) {
 		const pestColFlags = results.map(r => r.col).join(', ');
 		const pestAggColumns = checkedPests.map(pest => `max(${normalizeColName(pest.byochu)}) as ${normalizeColName(pest.byochu)}`).join(' , ');
 		const cropColumns = crops.map(crop => `${normalizeColName(crop)}`).join(', ');
-		pestFilter = ` where (${pestCondition})`;
+		//pestFilter = ` where (${pestCondition})`;
 		pestCte = `
 			with t_byochu as (select distinct byochu2, ${pestColFlags} from t_cropTekiyo where (${pestCondition})),
 			t_tsusho1 as (select tsusho, ${pestAggColumns}, ${cropColumns} from t_byochu left join t_cropTekiyo using(byochu2) group by tsusho, ${cropColumns}),
@@ -243,6 +243,18 @@ async function searchCrop(skipPestUpdate = false) {
 		const pest = pests === '' ? '' : `の「${pests.replace(/[{}]/g, '').replaceAll(' & ', '」「').replaceAll(' | ', '、')}」`;
 		const common = cropManager.searchMethod === ' and ' && checkedCrops.length > 1 ? '共通して' : '';
 		tables = outputTable('#result', result, { caption: `「${crops.join('」「')}」${pest}に${common}使用可能な薬剤の適用`, hideFooterU20: false });
+
+		// 病害虫が選択されていて出力形式が標準(集約なし)の場合、列横断フィルターに | 区切りで自動設定して実行
+		if (tables && checkedPests.length > 0 && currentListing === 0) {
+			const pestFilterText = checkedPests
+				.map(p => p.byochu.replace(/Ｇ$/, ''))
+				.join('|');
+			const crossInput = document.querySelector('#result input[name="crossFilterInput"]');
+			if (crossInput && pestFilterText) {
+				crossInput.value = pestFilterText;
+				crossInput.dispatchEvent(new Event('change'));
+			}
+		}
 
 		if (!skip) {
 			sql = `
