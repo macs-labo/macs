@@ -305,7 +305,7 @@ if (typeof FilterHistoryHelper === 'undefined') {
 
 /**
  * 検索語が「数値 + 単位（+ /基準単位）」の場合、範囲表記にマッチする判定器を返す
- * 例: "1500倍", "150L/10a", "150ml/株", "7日前", "1日前"
+ * 例: "1500倍", "150L/10a", "150ml/株", "7日前" -> "収穫14日前まで"(0～14) 等にヒット
  * @param {string} term 半角化済みの検索語
  */
 function createUnitRangeMatcher(term) {
@@ -324,26 +324,58 @@ function createUnitRangeMatcher(term) {
 	const perWords = '(?:当たり|当り|あたり)';
 	const notPerPrefix = `(?!\\s*${perWords})`;
 
-	let rangeRegex;
-	let zenjitsuRegex = null;
-
 	if (normUnit === '日前') {
-		// 「〜日前」専用パターン
-		// 例: "収穫2～7日前まで", "2日前～7日前", "収穫7日前", "2～7日"
-		const unitPart = '日(?:前)?';
-		rangeRegex = new RegExp(
-			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${unitPart})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${unitPart}` +
-			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前`,
+		// 「〜日前」専用マッチャー
+		// 1. 範囲 + (まで): 例 "2～7日前まで", "2～7日前" -> [min, max]
+		// 2. 数値 + 日前 + まで: 例 "収穫14日前まで" -> [0, N]
+		// 3. 数値 + 日前 (まで無し): 例 "収穫7日前" -> [N, N]
+		// 4. 前日 + (まで): 例 "収穫前日まで" -> [0, 1] (まで無しなら)
+		const daysRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*日(?:前)?)?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*日(?:前)?(?:\\s*まで)?` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前(\\s*まで)?` +
+			`|(?:収穫)?前日(\\s*まで)?`,
 			'g'
 		);
 
-		// 「前日」を 1日前 として扱う（例: "収穫前日まで"）
-		// ※ 収穫7日前まで使いたい農薬を探す場合（7日前 >= 1日前）もヒットさせたい場合は searchVal >= 1 にする
-		// ※ 厳密に 1日前 のときだけ「前日」に当てたい場合は searchVal === 1 に変更してください
-		if (searchVal >= 1) {
-			zenjitsuRegex = /(?<![一-龠ぁ-んァ-ヶa-zA-Z0-9])前日/g;
-		}
-	} else if (normUnit.includes('/')) {
+		const findMatches = (normTargetText) => {
+			const hits = [];
+			daysRegex.lastIndex = 0;
+			let match;
+			while ((match = daysRegex.exec(normTargetText)) !== null) {
+				let min, max;
+				if (match[1] !== undefined && match[2] !== undefined) {
+					// パターン1: "2～7日前(まで)"
+					min = parseFloat(match[1].replace(/,/g, ''));
+					max = parseFloat(match[2].replace(/,/g, ''));
+				} else if (match[3] !== undefined) {
+					// パターン2 & 3: "14日前まで" -> 0～14 / "7日前" -> 7～7
+					const val = parseFloat(match[3].replace(/,/g, ''));
+					min = match[4] !== undefined ? 0 : val;
+					max = val;
+				} else {
+					// パターン4: "(収穫)前日まで" -> 0～1 / "(収穫)前日" -> 1～1
+					min = match[5] !== undefined ? 0 : 1;
+					max = 1;
+				}
+
+				if (searchVal >= min && searchVal <= max) {
+					hits.push([match.index, match.index + match[0].length]);
+				}
+			}
+			return hits;
+		};
+
+		return {
+			test(normTargetText) {
+				return findMatches(normTargetText).length > 0;
+			},
+			findMatches
+		};
+	}
+
+	let rangeRegex;
+
+	if (normUnit.includes('/')) {
 		// 例: "ml/株" -> baseUnit: "ml", denom: "株" / "l/10a" -> baseUnit: "l", denom: "10a"
 		const slashIdx = normUnit.indexOf('/');
 		const baseUnit = escapeRe(normUnit.slice(0, slashIdx));
@@ -377,10 +409,8 @@ function createUnitRangeMatcher(term) {
 		);
 	}
 
-	// 正規化済みテキスト内の一致区間 [normStart, normEnd] をすべて返す共通処理
 	const findMatches = (normTargetText) => {
 		const hits = [];
-
 		rangeRegex.lastIndex = 0;
 		let match;
 		while ((match = rangeRegex.exec(normTargetText)) !== null) {
@@ -402,15 +432,6 @@ function createUnitRangeMatcher(term) {
 				hits.push([match.index, match.index + match[0].length]);
 			}
 		}
-
-		if (zenjitsuRegex) {
-			zenjitsuRegex.lastIndex = 0;
-			let zMatch;
-			while ((zMatch = zenjitsuRegex.exec(normTargetText)) !== null) {
-				hits.push([zMatch.index, zMatch.index + zMatch[0].length]);
-			}
-		}
-
 		return hits;
 	};
 
