@@ -986,49 +986,58 @@ function outputTable(selector, result, option = {}) {
 		return caption === '' ? lastUpdate : `${caption} (${lastUpdate})`;
 	}
 
-	// 全列横断フィルター実行関数（スペース区切りAND ＋ |区切りOR対応）
+	// 全列横断フィルター実行関数（スペース区切りAND ＋ |区切りOR ＋ 数値範囲対応）
 	let isCrossFiltering = false;
 	function applyCrossFilter(inputText = '') {
 		const filtersPlugin = table.getPlugin('filters');
-		const searchVisualCol = table.toVisualColumn(0); // 物理0列目の現在の表示インデックスを取得
+		const searchVisualCol = table.toVisualColumn(0);
 
 		filtersPlugin.removeConditions(searchVisualCol);
 
 		const trimmed = inputText.trim();
 		if (trimmed !== '') {
-			let regexes;
-			if (typeof strconv === 'function' && typeof strNormalize === 'function' && typeof String.prototype.toHan === 'function') {
-				const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
-				// 1. 先に半角化して連続する '|' の前後の空白を詰め、スペースでAND条件ごとに分割
-				const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
-				const andTerms = hanText.split(/\s+/).filter(Boolean);
+			const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
+			const hanText = typeof inputText.toHan === 'function'
+				? inputText.toHan().trim().replace(/\s*\|\s*/g, '|')
+				: trimmed.replace(/｜/g, '|').replace(/\s*\|\s*/g, '|');
+			const andTerms = hanText.split(/\s+/).filter(Boolean);
 
-				regexes = andTerms.map(andTerm => {
-					// 2. 各AND条件の中を '|' で分割してOR条件の配列にする
-					const orTerms = andTerm.split('|').filter(Boolean);
-					const patterns = orTerms.map(term => {
+			// 各 AND 条件ごとに「その AND 条件を満たすか判定する関数」を作る
+			const andPredicates = andTerms.map(andTerm => {
+				const orTerms = andTerm.split('|').filter(Boolean);
+
+				// OR 内の各語について、範囲マッチャーと通常の正規表現を用意
+				const orMatchers = orTerms.map(term => {
+					const rangeMatcher = typeof createUnitRangeMatcher === 'function'
+						? createUnitRangeMatcher(term)
+						: null;
+
+					let textRegex;
+					if (typeof strconv === 'function' && typeof strNormalize === 'function') {
 						const org = toRegExpSource(term, 'c');
 						const hiraNorm = strNormalize(term).replaceAll('。', '.');
 						const hira = toRegExpSource(hiraNorm, 'r') || org;
-						return `${org}|${hira}`;
-					});
-					return new RegExp(`(?:${patterns.join('|')})`);
-				});
-			} else {
-				const hanText = trimmed.replace(/｜/g, '|').replace(/\s*\|\s*/g, '|');
-				const andTerms = hanText.toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
-				regexes = andTerms.map(andTerm => {
-					const orTerms = andTerm.split('|').filter(Boolean);
-					const patterns = orTerms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-					return new RegExp(`(?:${patterns.join('|')})`);
-				});
-			}
+						textRegex = new RegExp(`(?:${org}|${hira})`);
+					} else {
+						textRegex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+					}
 
-			if (regexes.length > 0) {
+					return (val) => {
+						if (rangeMatcher) {
+							return rangeMatcher.test(val);
+						}
+						return textRegex.test(val);
+					};
+				});
+
+				return (val) => orMatchers.some(fn => fn(val));
+			});
+
+			if (andPredicates.length > 0) {
 				const matchedValues = [];
 				for (let i = 0; i < data.length; i++) {
 					const val = data[i][SEARCH_COL_KEY];
-					if (regexes.every(re => re.test(val))) {
+					if (andPredicates.every(pred => pred(val))) {
 						matchedValues.push(val);
 					}
 				}

@@ -303,6 +303,59 @@ if (typeof FilterHistoryHelper === 'undefined') {
 	};
 }
 
+/**
+ * 検索語が「数値 + 単位」の場合、範囲表記（例: 1,000倍-2,000倍, 2～3kg）にマッチする判定器を返す
+ * 該当しない検索語の場合は null を返す
+ * @param {string} term 半角化済みの検索語 (例: "1500倍", "2.5kg")
+ * @returns {{ test: (targetText: string) => boolean, highlightRegex: RegExp } | null}
+ */
+function createUnitRangeMatcher(term) {
+	// 「数値(カンマ・小数点含む) + 単位(1文字以上)」に分解
+	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,|～〜\-ー－−]+)$/);
+	if (!m) return null;
+
+	const searchVal = parseFloat(m[1].replace(/,/g, ''));
+	if (Number.isNaN(searchVal)) return null;
+
+	// 単位部分を正規化（ひらがな/カタカナ・全半角揺れ吸収）
+	const rawUnit = m[2];
+	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
+	const escapedUnit = normUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+	// strconv 後のチルダ・ハイフン類（~ を含む）をすべて網羅
+	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
+
+	// 範囲パターン正規表現（正規化済みテキストに対して実行）
+	// 例: "1,000倍-2,000倍" / "1000～2000倍" / "2.5kg" / "100～200g/10a"
+	// グループ1: 下限数値, グループ2: 上限数値(省略時は単一値)
+	const rangeRegex = new RegExp(
+		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}`,
+		'g'
+	);
+
+	return {
+		// テキスト内に範囲内となる数値表記が1つでもあれば true
+		test(normTargetText) {
+			rangeRegex.lastIndex = 0;
+			let match;
+			while ((match = rangeRegex.exec(normTargetText)) !== null) {
+				if (match[1] !== undefined && match[2] !== undefined) {
+					const min = parseFloat(match[1].replace(/,/g, ''));
+					const max = parseFloat(match[2].replace(/,/g, ''));
+					if (searchVal >= min && searchVal <= max) return true;
+				} else if (match[3] !== undefined) {
+					const val = parseFloat(match[3].replace(/,/g, ''));
+					if (searchVal === val) return true;
+				}
+			}
+			return false;
+		},
+		// ハイライト用：マッチした箇所のうち、実際に範囲内である文字列だけを判定するための正規表現
+		rangeRegex,
+		searchVal
+	};
+}
+
 //IndexedDB を削除
 //const DBDeleteRequest = window.indexedDB.deleteDatabase('fileCacheDB');
 
