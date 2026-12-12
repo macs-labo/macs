@@ -1003,9 +1003,10 @@ function toHiragana(str) {
 }
 
 const strconvCache = new Map();
-const STRCONV_CACHE_LIMIT = 2000; // メモリ肥大化防止の上限（農薬名・作物名のユニーク数を想定）
+const STRCONV_CACHE_LIMIT = 2000;
 let lastStrconvKey = '';
 let lastStrconvVal = '';
+
 const fromVague = [
 	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ','ゃ','ゅ','ょ','ゎ',
 	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ',' ',',','-','ー'
@@ -1025,13 +1026,24 @@ const toRegex = [
 	'(ば|ぶあ)','(び|ぶい)','(べ|ぶえ)','(ぼ|ぶお)','(は|ふあ)','(ひ|ふい)','(へ|ふえ)','(ほ|ふお)'
 ];
 
-function strconv(str, opt = 'v') {
+// strconv 用正規表現定数
+const RE_OPT_VR = /[vr]/;
+const RE_OPT_CVR = /[cvr]/;
+const RE_OPT_KVR = /[kvr]/;
+const RE_TSU = /つ(?!$)/g;
+const RE_FUBU = /([ふぶ])(?![あいえお])/g;
+const RE_META_ALPHA = /\\([A-Za-z])/g;
+const RE_CHAR_CLASS = /\[(?:\\.|[^\\\]])*\]/g;
+const RE_HYPHEN = /-/g;
+const RE_STASH_RESTORE = /\uE000(\d+)\uE001/g;
+
+function strconv(str, opt = 'v', escapeMeta = false) {
 	if (str === null || str === '') return '';
 
 	const optLower = opt.toLowerCase();
-	const cacheKey = `${optLower}\0${str}`;
+	const metaFlag = escapeMeta ? '1' : '0';
+	const cacheKey = `${optLower}\0${metaFlag}\0${str}`;
 
-	// 連続して同じ文字列・オプションが来た場合は Map 検索すらスキップして即座に返す
 	if (cacheKey === lastStrconvKey) {
 		return lastStrconvVal;
 	}
@@ -1045,14 +1057,32 @@ function strconv(str, opt = 'v') {
 
 	let res = str;
 
-	if (optLower.match(/[vr]/g)) res = res.toHan();
-	if (optLower.match(/[cvr]/g)) res = res.toUpperCase();
-	if (optLower.match(/[kvr]/g)) res = toHiragana(res);
+	const escapedTokens = [];
+	const stash = (token) => {
+		const idx = escapedTokens.length;
+		escapedTokens.push(token);
+		return `\uE000${idx}\uE001`;
+	};
+
+	if (escapeMeta) {
+		res = res.replace(RE_META_ALPHA, (match) => stash(match));
+		res = res.replace(RE_CHAR_CLASS, (charClass) => {
+			return charClass.replace(RE_HYPHEN, () => stash('-'));
+		});
+	}
+
+	if (RE_OPT_VR.test(optLower)) res = res.toHan();
+	if (RE_OPT_CVR.test(optLower)) res = res.toUpperCase();
+	if (RE_OPT_KVR.test(optLower)) res = toHiragana(res);
 	if ((optLower.indexOf('v') >= 0) && (optLower.indexOf('r') < 0)) res = replaceArray(fromVague, toVague, res);
 	if (optLower.indexOf('r') >= 0) {
-		res = replaceArray(fromRegex, toRegex, res); // 'ふ', 'つ' 以外は、replaceArray で単純文字列変換
-		res = res.replace(/つ(?!$)/g, 'つ?'); // 末尾でない 'つ' を 'つ?' に変換
-		res = res.replace(/([ふぶ])(?![あいえお])/g, '$1ゆ?'); // 最後に、'[あいえお]' が後続しない 'ふ|ぶ' を 'ふゆ?|ぶゆ?' に変換
+		res = replaceArray(fromRegex, toRegex, res);
+		res = res.replace(RE_TSU, 'つ?');
+		res = res.replace(RE_FUBU, '$1ゆ?');
+	}
+
+	if (escapeMeta && escapedTokens.length > 0) {
+		res = res.replace(RE_STASH_RESTORE, (_, idx) => escapedTokens[Number(idx)]);
 	}
 
 	if (strconvCache.size >= STRCONV_CACHE_LIMIT) {
@@ -1077,7 +1107,7 @@ function _regexp(pattern, target, opt = 'v') {
 	let re = regexpCache.get(cacheKey);
 
 	if (!re) {
-		re = new RegExp(strconv(pattern, optr));
+		re = new RegExp(strconv(pattern, optr, true));
 		if (regexpCache.size >= REGEXP_CACHE_LIMIT) {
 			// 上限に達したら一番古いエントリを削除（簡易FIFO）
 			const firstKey = regexpCache.keys().next().value;
