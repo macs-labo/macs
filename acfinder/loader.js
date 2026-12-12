@@ -326,10 +326,11 @@ function createUnitRangeMatcher(term) {
 
 	if (normUnit === '日前') {
 		// 「〜日前」専用マッチャー
-		// 1. 範囲 + (まで): 例 "2～7日前まで", "2～7日前" -> [min, max]
-		// 2. 数値 + 日前 + まで: 例 "収穫14日前まで" -> [0, N]
-		// 3. 数値 + 日前 (まで無し): 例 "収穫7日前" -> [N, N]
-		// 4. 前日 + (まで): 例 "収穫前日まで" -> [0, 1] (まで無しなら)
+		// 「収穫まであと N 日」のときに使える薬剤を探すため、targetDays <= searchVal で判定
+		// 1. 範囲 + (まで): 例 "2～7日前まで" -> 下限 min <= searchVal なら期間内に使用可能
+		// 2. 数値 + 日前 + まで: 例 "収穫3日前まで" -> val <= searchVal ならヒット
+		// 3. 数値 + 日前 (まで無し): 例 "収穫7日前" -> val === searchVal でヒット
+		// 4. 前日 + (まで): 例 "収穫前日まで" -> 1 <= searchVal ならヒット
 		const daysRegex = new RegExp(
 			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*日(?:前)?)?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*日(?:前)?(?:\\s*まで)?` +
 			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前(\\s*まで)?` +
@@ -342,23 +343,24 @@ function createUnitRangeMatcher(term) {
 			daysRegex.lastIndex = 0;
 			let match;
 			while ((match = daysRegex.exec(normTargetText)) !== null) {
-				let min, max;
+				let isHit = false;
 				if (match[1] !== undefined && match[2] !== undefined) {
 					// パターン1: "2～7日前(まで)"
-					min = parseFloat(match[1].replace(/,/g, ''));
-					max = parseFloat(match[2].replace(/,/g, ''));
+					const min = parseFloat(match[1].replace(/,/g, ''));
+					const max = parseFloat(match[2].replace(/,/g, ''));
+					isHit = match[0].includes('まで')
+						? min <= searchVal
+						: (searchVal >= min && searchVal <= max);
 				} else if (match[3] !== undefined) {
-					// パターン2 & 3: "14日前まで" -> 0～14 / "7日前" -> 7～7
+					// パターン2 & 3: "3日前まで" -> val <= searchVal / "7日前" -> val === searchVal
 					const val = parseFloat(match[3].replace(/,/g, ''));
-					min = match[4] !== undefined ? 0 : val;
-					max = val;
+					isHit = match[4] !== undefined ? (val <= searchVal) : (val === searchVal);
 				} else {
-					// パターン4: "(収穫)前日まで" -> 0～1 / "(収穫)前日" -> 1～1
-					min = match[5] !== undefined ? 0 : 1;
-					max = 1;
+					// パターン4: "(収穫)前日まで" -> 1 <= searchVal / "(収穫)前日" -> 1 === searchVal
+					isHit = match[5] !== undefined ? (1 <= searchVal) : (1 === searchVal);
 				}
 
-				if (searchVal >= min && searchVal <= max) {
+				if (isHit) {
 					hits.push([match.index, match.index + match[0].length]);
 				}
 			}
