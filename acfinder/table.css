@@ -52,7 +52,7 @@ h4 {
 	padding: 0;
 	width: 100%;
 	font-size: 12px;
-	overflow: hidden;
+	overflow: visible; /* hidden だと履歴ドロップダウンが切り取られるため visible に変更 */
 	gap: 2px;
 }
 
@@ -69,6 +69,13 @@ h4 {
 
 span.separator {
 	color: var(--border-color);
+}
+
+.footer_text {
+	display: flex;
+	flex-grow: 1;
+	min-width: 0;
+	overflow: hidden;
 }
 
 .footer_text span {
@@ -406,6 +413,11 @@ span.separator {
 	border-color: var(--border-color-strong) !important;
 	background-color: var(--bg-color) !important;
 	color: var(--text-color);
+}
+
+/* int_search（常に先頭で非表示の0列目）の直後にある最初の可視列の左端インジケーター（▶）だけを非表示にする */
+.table_container th.afterHiddenColumn:first-of-type::before {
+	display: none !important;
 }
 
 /* electron で pagination バーに垂直スクロールバーが出る対策 */

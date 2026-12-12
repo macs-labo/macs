@@ -48,7 +48,7 @@ class PestListManager {
 			<h3>${title}</h3>
 			<form class="inputbar" onsubmit="return false">
 				${categoryHtml}
-				<input type="text" name="byochuInput" placeholder="病害虫名等で絞込" autocomplete="on" />
+				<input type="text" name="byochuInput" placeholder="病害虫名等で絞込" autocomplete="off" />
 				<button type="button" name="byochuButton">${btnText}</button>
 			</form>
 			<div class="allItemsContainer operator">
@@ -86,30 +86,17 @@ class PestListManager {
 	}
 
 	_setupListeners() {
-		const btnText = '絞込';
-		// 絞込ボタン
-		this.filterButton.addEventListener('click', () => this._handleFilter());
-		// フィルタ入力 (Enter または Change)
-		this.filterButton.addEventListener('mousedown', (e) => {
-			// ボタンクリック時に入力欄の blur による重複発火を防止
-			if (document.activeElement === this.filterInput) e.preventDefault();
-		});
-		this.filterInput.addEventListener('change', () => this._handleFilter());
-		this.filterInput.addEventListener('input', (e) => {
-			if (e.target.value === '') {
-				if (typeof isMobile === 'undefined' || !isMobile) {
-					this._handleFilter();
-				} else {
-					this.filterButton.textContent = btnText;
-				}
-			} else {
-				if (this.filterButton.textContent === '解除') this.filterButton.textContent = btnText;
-			}
-		});
+		// 既存のリスナーが残っていたら削除し、FilterHistoryHelper のみに統一
+		this.historyHelper = new FilterHistoryHelper(
+			this.filterInput,
+			this.filterButton,
+			(saveHistory) => this._handleFilter(saveHistory),
+			{ storageKey: 'pestFilterHistory', downward: true }
+		);
 
 		// 区分フィルター
 		if (this.filterCategory) {
-			this.filterCategory.addEventListener('change', () => this._handleFilter());
+			this.filterCategory.addEventListener('change', () => this._handleFilter(false));
 		}
 
 		// 全解除
@@ -139,7 +126,7 @@ class PestListManager {
 		});
 	}
 
-	async _handleFilter() {
+	async _handleFilter(saveHistory = true) {
 		if (this.isFiltering) return;
 		this.isFiltering = true;
 		const btnText = '絞込';
@@ -151,10 +138,17 @@ class PestListManager {
 		// 絞り込み中に例外が起きても、表示と状態が残らないようにする
 		try {
 			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
-			this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
+			const val = this.filterInput ? this.filterInput.value : '';
+			const isNoData = this.filter(val, this.filterCategory?.value || '');
+			if (this.historyHelper) this.historyHelper.hide();
+
+			// 1件以上ヒットし、ユーザー操作による検索の場合のみ履歴保存
+			if (saveHistory && val.trim() !== '' && !isNoData && this.historyHelper) {
+				this.historyHelper.save(val);
+			}
 
 			if (this.filterButton && this.filterInput) {
-				this.filterButton.textContent = this.filterInput.value.trim() === '' ? btnText : '解除';
+				this.filterButton.textContent = val.trim() === '' ? btnText : '解除';
 			}
 			if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
 		} finally {
@@ -277,7 +271,7 @@ class PestListManager {
 
 		// filter() 実行
 		this.filterInput.value = pests;
-		await this._handleFilter();
+		await this._handleFilter(false);
 	}
 
 	_escapeRegExp(str) {

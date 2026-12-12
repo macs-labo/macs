@@ -83,6 +83,368 @@ let capturedWasmMemory = null;
 	}
 })();
 
+/**
+ * フィルター履歴管理ヘルパークラス（PCキーボード上下選択・タッチ選択/削除対応）
+ */
+if (typeof FilterHistoryHelper === 'undefined') {
+	window.FilterHistoryHelper = class FilterHistoryHelper {
+		constructor(inputEl, buttonEl, onExecuteCallback, options = {}) {
+			this.input = inputEl;
+			this.button = buttonEl;
+			this.onExecute = onExecuteCallback;
+			this.storageKey = options.storageKey || 'filterHistory';
+			this.maxItems = options.maxItems || 30;
+			this.downward = options.downward !== false;
+			this.selectedIndex = -1;
+			this.listEl = null;
+
+			if (!this.input || !this.button) return;
+			this._initDom();
+			this._setupEvents();
+		}
+
+		_initDom() {
+			this.input.setAttribute('autocomplete', 'off');
+			const form = this.input.closest('form') || this.input.parentElement;
+			if (form) {
+				if (getComputedStyle(form).position === 'static') {
+					form.style.position = 'relative';
+				}
+				this.listEl = document.createElement('ul');
+				this.listEl.className = 'filter-history hidden';
+				if (this.downward) {
+					this.listEl.style.top = '100%';
+					this.listEl.style.bottom = 'auto';
+					this.listEl.style.margin = '2px 0 0 0';
+					this.listEl.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.25)';
+				}
+				form.appendChild(this.listEl);
+			}
+		}
+
+		getHistory() {
+			try {
+				const raw = localStorage.getItem(this.storageKey);
+				const list = raw ? JSON.parse(raw) : [];
+				return Array.isArray(list) ? list : [];
+			} catch (e) {
+				return [];
+			}
+		}
+
+		save(term) {
+			const trimmed = term.trim();
+			if (!trimmed) return;
+			let list = this.getHistory().filter(item => item !== trimmed);
+			list.unshift(trimmed);
+			if (list.length > this.maxItems) {
+				list = list.slice(0, this.maxItems);
+			}
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		remove(term) {
+			const list = this.getHistory().filter(item => item !== term);
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		render(filterKeyword = '') {
+			if (!this.listEl) return;
+			const allHistory = this.getHistory();
+			const kw = filterKeyword.trim().toLowerCase();
+			const filtered = kw
+				? allHistory.filter(item => item.toLowerCase().includes(kw))
+				: allHistory;
+
+			this.selectedIndex = -1;
+			if (filtered.length === 0) {
+				this.listEl.innerHTML = '';
+				this.listEl.classList.add('hidden');
+				return;
+			}
+
+			this.listEl.innerHTML = filtered.map((item, idx) => {
+				const escaped = item
+					.replace(/&/g, '&amp;')
+					.replace(/</g, '&lt;')
+					.replace(/>/g, '&gt;')
+					.replace(/"/g, '&quot;');
+				return `<li data-index="${idx}" data-value="${escaped}">
+					<span class="history-text">${escaped}</span>
+					<span class="history-del" title="履歴から削除">×</span>
+				</li>`;
+			}).join('');
+			this.listEl.classList.remove('hidden');
+		}
+
+		hide() {
+			if (!this.listEl) return;
+			this.listEl.classList.add('hidden');
+			this.selectedIndex = -1;
+		}
+
+		_updateSelection(items) {
+			items.forEach((li, idx) => {
+				const active = idx === this.selectedIndex;
+				li.classList.toggle('active', active);
+				if (active) {
+					li.scrollIntoView({ block: 'nearest' });
+					this.input.value = li.dataset.value;
+					if (this.button && this.button.textContent === '解除') {
+						this.button.textContent = '絞込';
+					}
+				}
+			});
+		}
+
+		_setupEvents() {
+			const defaultBtnText = '絞込';
+
+			this.button.addEventListener('click', () => this.onExecute(true));
+			this.button.addEventListener('mousedown', (e) => {
+				if (document.activeElement === this.input) e.preventDefault();
+			});
+
+			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
+
+			this.input.addEventListener('focus', () => {
+				this.render(this.input.value);
+			});
+			this.input.addEventListener('click', () => {
+				if (this.listEl && this.listEl.classList.contains('hidden')) {
+					this.render(this.input.value);
+				}
+			});
+
+			this.input.addEventListener('input', (e) => {
+				const val = e.target.value;
+				if (val === '') {
+					if (typeof isMobile === 'undefined' || !isMobile) {
+						this.onExecute(false);
+					} else {
+						this.button.textContent = defaultBtnText;
+					}
+					this.render('');
+				} else {
+					if (this.button.textContent === '解除') {
+						this.button.textContent = defaultBtnText;
+					}
+					this.render(val);
+				}
+			});
+
+			this.input.addEventListener('keydown', (e) => {
+				if (!this.listEl) return;
+				const isHidden = this.listEl.classList.contains('hidden');
+				const items = Array.from(this.listEl.querySelectorAll('li'));
+
+				if (e.key === 'ArrowDown') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex + 1) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'ArrowUp') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'Escape') {
+					if (!isHidden) {
+						e.preventDefault();
+						this.hide();
+					}
+				} else if (e.key === 'Enter') {
+					e.preventDefault();
+					this.onExecute(true);
+				}
+			});
+
+			if (this.listEl) {
+				this.listEl.addEventListener('mousedown', (e) => {
+					e.preventDefault();
+					const delBtn = e.target.closest('.history-del');
+					const li = e.target.closest('li');
+					if (!li) return;
+
+					const val = li.dataset.value;
+					if (delBtn) {
+						this.remove(val);
+						this.render(this.input.value);
+					} else {
+						this.input.value = val;
+						if (this.button.textContent === '解除') {
+							this.button.textContent = defaultBtnText;
+						}
+						this.onExecute(true);
+					}
+				});
+			}
+
+			this.input.addEventListener('blur', () => {
+				this.hide();
+			});
+		}
+	};
+}
+
+/**
+ * 検索語が「数値 + 単位（+ /基準単位）」の場合、範囲表記にマッチする判定器を返す
+ * 例: "1500倍", "150L/10a", "150ml/株", "7日前" -> "収穫14日前まで"(0～14) 等にヒット
+ * @param {string} term 半角化済みの検索語
+ */
+function createUnitRangeMatcher(term) {
+	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a", "ml/株", "日前")」に分解
+	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,~～〜\-ー－−|][^\s,~～〜\-ー－−|]*)$/);
+	if (!m) return null;
+
+	const searchVal = parseFloat(m[1].replace(/,/g, ''));
+	if (Number.isNaN(searchVal)) return null;
+
+	const rawUnit = m[2];
+	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
+	const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
+	const perWords = '(?:当たり|当り|あたり)';
+	const notPerPrefix = `(?!\\s*${perWords})`;
+
+	if (normUnit === '日前') {
+		// 「〜日前」専用マッチャー
+		// 「収穫まであと N 日」のときに使える薬剤を探すため、targetDays <= searchVal で判定
+		// 1. 範囲 + (まで): 例 "2～7日前まで" -> 下限 min <= searchVal なら期間内に使用可能
+		// 2. 数値 + 日前 + まで: 例 "収穫3日前まで" -> val <= searchVal ならヒット
+		// 3. 数値 + 日前 (まで無し): 例 "収穫7日前" -> val === searchVal でヒット
+		// 4. 前日 + (まで): 例 "収穫前日まで" -> 1 <= searchVal ならヒット
+		const daysRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*日(?:前)?)?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*日(?:前)?(?:\\s*まで)?` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前(\\s*まで)?` +
+			`|(?:収穫)?前日(\\s*まで)?`,
+			'g'
+		);
+
+		const findMatches = (normTargetText) => {
+			const hits = [];
+			daysRegex.lastIndex = 0;
+			let match;
+			while ((match = daysRegex.exec(normTargetText)) !== null) {
+				let isHit = false;
+				if (match[1] !== undefined && match[2] !== undefined) {
+					// パターン1: "2～7日前(まで)"
+					const min = parseFloat(match[1].replace(/,/g, ''));
+					const max = parseFloat(match[2].replace(/,/g, ''));
+					isHit = match[0].includes('まで')
+						? min <= searchVal
+						: (searchVal >= min && searchVal <= max);
+				} else if (match[3] !== undefined) {
+					// パターン2 & 3: "3日前まで" -> val <= searchVal / "7日前" -> val === searchVal
+					const val = parseFloat(match[3].replace(/,/g, ''));
+					isHit = match[4] !== undefined ? (val <= searchVal) : (val === searchVal);
+				} else {
+					// パターン4: "(収穫)前日まで" -> 1 <= searchVal / "(収穫)前日" -> 1 === searchVal
+					isHit = match[5] !== undefined ? (1 <= searchVal) : (1 === searchVal);
+				}
+
+				if (isHit) {
+					hits.push([match.index, match.index + match[0].length]);
+				}
+			}
+			return hits;
+		};
+
+		return {
+			test(normTargetText) {
+				return findMatches(normTargetText).length > 0;
+			},
+			findMatches
+		};
+	}
+
+	let rangeRegex;
+
+	if (normUnit.includes('/')) {
+		// 例: "ml/株" -> baseUnit: "ml", denom: "株" / "l/10a" -> baseUnit: "l", denom: "10a"
+		const slashIdx = normUnit.indexOf('/');
+		const baseUnit = escapeRe(normUnit.slice(0, slashIdx));
+		const rawDenom = normUnit.slice(slashIdx + 1);
+		if (!baseUnit || !rawDenom) return null;
+
+		const denomPattern = /^\d/.test(rawDenom)
+			? escapeRe(rawDenom)
+			: `(?:1\\s*)?${escapeRe(rawDenom)}`;
+
+		// パターンA: 後置型 (例: "100～200mL/株", "150mL/株")
+		const suffixPart =
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit}(?:\\/${denomPattern})?${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}`;
+
+		// パターンB: 前置型 (例: "1株当たり100～200mL", "1株あたり150mL")
+		const prefixPart =
+			`${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}` +
+			`|${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}`;
+
+		rangeRegex = new RegExp(`(?:${suffixPart}|${prefixPart})`, 'g');
+	} else {
+		// "/" なし通常単位 (例: "1500倍", "150ml", "150L")
+		const escapedUnit = escapeRe(normUnit);
+		const per10aSuffix = '(?:\\/10a)?';
+
+		rangeRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit}${per10aSuffix}${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}`,
+			'g'
+		);
+	}
+
+	const findMatches = (normTargetText) => {
+		const hits = [];
+		rangeRegex.lastIndex = 0;
+		let match;
+		while ((match = rangeRegex.exec(normTargetText)) !== null) {
+			const minStr = match[1] ?? match[4];
+			const maxStr = match[2] ?? match[5];
+			const singleStr = match[3] ?? match[6];
+
+			let isHit = false;
+			if (minStr !== undefined && maxStr !== undefined) {
+				const min = parseFloat(minStr.replace(/,/g, ''));
+				const max = parseFloat(maxStr.replace(/,/g, ''));
+				isHit = searchVal >= min && searchVal <= max;
+			} else if (singleStr !== undefined) {
+				const val = parseFloat(singleStr.replace(/,/g, ''));
+				isHit = searchVal === val;
+			}
+
+			if (isHit) {
+				hits.push([match.index, match.index + match[0].length]);
+			}
+		}
+		return hits;
+	};
+
+	return {
+		test(normTargetText) {
+			return findMatches(normTargetText).length > 0;
+		},
+		findMatches
+	};
+}
+
 //IndexedDB を削除
 //const DBDeleteRequest = window.indexedDB.deleteDatabase('fileCacheDB');
 
@@ -641,9 +1003,10 @@ function toHiragana(str) {
 }
 
 const strconvCache = new Map();
-const STRCONV_CACHE_LIMIT = 2000; // メモリ肥大化防止の上限（農薬名・作物名のユニーク数を想定）
+const STRCONV_CACHE_LIMIT = 2000;
 let lastStrconvKey = '';
 let lastStrconvVal = '';
+
 const fromVague = [
 	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ','ゃ','ゅ','ょ','ゎ',
 	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ',' ',',','-','ー'
@@ -663,13 +1026,24 @@ const toRegex = [
 	'(ば|ぶあ)','(び|ぶい)','(べ|ぶえ)','(ぼ|ぶお)','(は|ふあ)','(ひ|ふい)','(へ|ふえ)','(ほ|ふお)'
 ];
 
-function strconv(str, opt = 'v') {
+// strconv 用正規表現定数
+const RE_OPT_VR = /[vr]/;
+const RE_OPT_CVR = /[cvr]/;
+const RE_OPT_KVR = /[kvr]/;
+const RE_TSU = /つ(?!$)/g;
+const RE_FUBU = /([ふぶ])(?![あいえお])/g;
+const RE_META_ALPHA = /\\([A-Za-z])/g;
+const RE_CHAR_CLASS = /\[(?:\\.|[^\\\]])*\]/g;
+const RE_HYPHEN = /-/g;
+const RE_STASH_RESTORE = /\uE000(\d+)\uE001/g;
+
+function strconv(str, opt = 'v', escapeMeta = false) {
 	if (str === null || str === '') return '';
 
 	const optLower = opt.toLowerCase();
-	const cacheKey = `${optLower}\0${str}`;
+	const metaFlag = escapeMeta ? '1' : '0';
+	const cacheKey = `${optLower}\0${metaFlag}\0${str}`;
 
-	// 連続して同じ文字列・オプションが来た場合は Map 検索すらスキップして即座に返す
 	if (cacheKey === lastStrconvKey) {
 		return lastStrconvVal;
 	}
@@ -683,14 +1057,32 @@ function strconv(str, opt = 'v') {
 
 	let res = str;
 
-	if (optLower.match(/[vr]/g)) res = res.toHan();
-	if (optLower.match(/[cvr]/g)) res = res.toUpperCase();
-	if (optLower.match(/[kvr]/g)) res = toHiragana(res);
+	const escapedTokens = [];
+	const stash = (token) => {
+		const idx = escapedTokens.length;
+		escapedTokens.push(token);
+		return `\uE000${idx}\uE001`;
+	};
+
+	if (escapeMeta) {
+		res = res.replace(RE_META_ALPHA, (match) => stash(match));
+		res = res.replace(RE_CHAR_CLASS, (charClass) => {
+			return charClass.replace(RE_HYPHEN, () => stash('-'));
+		});
+	}
+
+	if (RE_OPT_VR.test(optLower)) res = res.toHan();
+	if (RE_OPT_CVR.test(optLower)) res = res.toUpperCase();
+	if (RE_OPT_KVR.test(optLower)) res = toHiragana(res);
 	if ((optLower.indexOf('v') >= 0) && (optLower.indexOf('r') < 0)) res = replaceArray(fromVague, toVague, res);
 	if (optLower.indexOf('r') >= 0) {
-		res = replaceArray(fromRegex, toRegex, res); // 'ふ', 'つ' 以外は、replaceArray で単純文字列変換
-		res = res.replace(/つ(?!$)/g, 'つ?'); // 末尾でない 'つ' を 'つ?' に変換
-		res = res.replace(/([ふぶ])(?![あいえお])/g, '$1ゆ?'); // 最後に、'[あいえお]' が後続しない 'ふ|ぶ' を 'ふゆ?|ぶゆ?' に変換
+		res = replaceArray(fromRegex, toRegex, res);
+		res = res.replace(RE_TSU, 'つ?');
+		res = res.replace(RE_FUBU, '$1ゆ?');
+	}
+
+	if (escapeMeta && escapedTokens.length > 0) {
+		res = res.replace(RE_STASH_RESTORE, (_, idx) => escapedTokens[Number(idx)]);
 	}
 
 	if (strconvCache.size >= STRCONV_CACHE_LIMIT) {
@@ -715,7 +1107,7 @@ function _regexp(pattern, target, opt = 'v') {
 	let re = regexpCache.get(cacheKey);
 
 	if (!re) {
-		re = new RegExp(strconv(pattern, optr));
+		re = new RegExp(strconv(pattern, optr, true));
 		if (regexpCache.size >= REGEXP_CACHE_LIMIT) {
 			// 上限に達したら一番古いエントリを削除（簡易FIFO）
 			const firstKey = regexpCache.keys().next().value;

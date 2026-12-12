@@ -14,6 +14,7 @@ class ChemListManager {
 		this.filterInput = null;
 		this.filterButton = null;
 		this.filterCategory = null;
+		this.historyHelper = null;
 		this.idSuffix = '';
 	}
 
@@ -46,7 +47,7 @@ class ChemListManager {
 			<h3>${this.title}</h3>
 			<form class="inputbar" onsubmit="return false">
 				${categoryHtml}
-				<input type="text" name="yakuzaiInput" placeholder="${placeholder}" autocomplete="on" />
+				<input type="text" name="yakuzaiInput" placeholder="${placeholder}" autocomplete="off" />
 				<button type="button" name="yakuzaiButton">${btnText}</button>
 			</form>
 			<div class="list-box no-swipe">
@@ -66,33 +67,21 @@ class ChemListManager {
 
 	_setupListeners() {
 		if (!this.filterButton || !this.filterInput) return;
-		const defaultBtnText = '絞込';
-		const doFilter = () => this._handleFilter();
-		this.filterButton.addEventListener('click', doFilter);
-		this.filterButton.addEventListener('mousedown', (e) => {
-			// ボタンクリック時に入力欄の blur による重複発火を防止
-			if (this.filterInput && document.activeElement === this.filterInput) e.preventDefault();
-		});
-		this.filterInput.addEventListener('change', doFilter);
-		this.filterInput.addEventListener('input', (e) => {
-			if (e.target.value === '') {
-				if (typeof isMobile === 'undefined' || !isMobile) {
-					doFilter();
-				} else {
-					this.filterButton.textContent = defaultBtnText;
-				}
-			} else if (this.filterButton) {
-				if (this.filterButton.textContent === '解除') this.filterButton.textContent = defaultBtnText;
-			}
-		});
+
+		this.historyHelper = new FilterHistoryHelper(
+			this.filterInput,
+			this.filterButton,
+			(saveHistory) => this._handleFilter(saveHistory),
+			{ storageKey: 'chemListFilterHistory', downward: true }
+		);
 
 		// 区分フィルター
 		if (this.filterCategory) {
-			this.filterCategory.addEventListener('change', () => this._handleFilter());
+			this.filterCategory.addEventListener('change', () => this._handleFilter(false));
 		}
 	}
 
-	async _handleFilter() {
+	async _handleFilter(saveHistory = true) {
 		if (this.isFiltering) return;
 		this.isFiltering = true;
 		const defaultBtnText = '絞込';
@@ -105,10 +94,17 @@ class ChemListManager {
 		let visibleCount = 0;
 		try {
 			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
-			visibleCount = this.filter(this.filterInput ? this.filterInput.value : '', this.filterCategory?.value || '');
+			const val = this.filterInput ? this.filterInput.value : '';
+			visibleCount = this.filter(val, this.filterCategory?.value || '');
+			if (this.historyHelper) this.historyHelper.hide();
+
+			// 結果が1件以上あり、ユーザー操作による検索の場合のみ履歴保存
+			if (saveHistory && val.trim() !== '' && visibleCount > 0 && this.historyHelper) {
+				this.historyHelper.save(val);
+			}
 
 			if (this.filterButton && this.filterInput) {
-				this.filterButton.textContent = this.filterInput.value.trim() === '' ? defaultBtnText : '解除';
+				this.filterButton.textContent = val.trim() === '' ? defaultBtnText : '解除';
 			}
 			if (this.filterButton.textContent === '解除') this.filterInput.blur(); // フォーカスを外す
 		} finally {
@@ -182,13 +178,33 @@ class ChemListManager {
 	filter(inputText = '', catText = '') {
 		// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
 		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
-		const filtersOrg = inputText.toHan().trim().split(/\s+/).filter(Boolean);
-		// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
-		const filtersHira = strNormalize(inputText).replaceAll('。', '.').split(' ').filter(Boolean);
-		const filters = filtersOrg.map((val, i) => {
-			const org = toRegExpSource(val, 'c');
-			return `${org}|${toRegExpSource(filtersHira[i] || val, 'r') || org}`;
+
+		// 1. 半角化・'|' 前後の空白詰めを行い、スペース区切り（AND単位）に分割
+		const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
+		const andTerms = hanText.split(/\s+/).filter(Boolean);
+
+		// 2. 各AND単位の中を '|' で分割し、OR判定関数（数値範囲または正規表現）の配列を生成
+		const andPredicates = andTerms.map(andTerm => {
+			const orTerms = andTerm.split('|').filter(Boolean);
+			const orMatchers = orTerms.map(term => {
+				const rangeMatcher = typeof createUnitRangeMatcher === 'function'
+					? createUnitRangeMatcher(term)
+					: null;
+				if (rangeMatcher) {
+					return (target) => rangeMatcher.test(target);
+				}
+
+				const org = toRegExpSource(term, 'c');
+				// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
+				const hiraNorm = strNormalize(term).replaceAll('。', '.');
+				const hira = toRegExpSource(hiraNorm, 'r') || org;
+				const re = new RegExp(`(?:${org}|${hira})`);
+				return (target) => re.test(target);
+			});
+			return (target) => orMatchers.some(fn => fn(target));
 		});
+
+		const catRegex = catText === '' ? null : new RegExp(catText);
 
 		let isNoData = true;
 		let visibleCount = 0;
@@ -216,13 +232,16 @@ class ChemListManager {
 
 			// 通常アイテムの判定
 			// カテゴリーマッチ判定
-			const matchesCat = catText === '' || !!item.dataset.info.match(new RegExp(catText));
-			// テキストマッチ判定 (AND検索)
+			const matchesCat = !catRegex || catRegex.test(item.dataset.info);
+			// テキストマッチ判定 (空白AND / |OR / 数値・日数範囲検索)
 			// data-extra は文字絞込のみの対象(区分の判定には使わない)
-			const target = strconv(item.dataset.extra ? `${item.dataset.info}|${item.dataset.extra}` : item.dataset.info);
-			const matchesText = filters.length === 0 || filters.every(f => {
-				return !!target.match(new RegExp(f));
-			});
+			if (!item.dataset.searchText) {
+				const rawTarget = item.dataset.extra
+					? `${item.dataset.info}|${item.dataset.extra}`
+					: item.dataset.info;
+				item.dataset.searchText = strconv(rawTarget);
+			}
+			const matchesText = andPredicates.length === 0 || andPredicates.every(pred => pred(item.dataset.searchText));
 
 			const visible = matchesCat && matchesText;
 			item.classList.toggle('hidden', !visible);
@@ -255,20 +274,89 @@ class ChemDetailManager {
 	constructor(wrapperSelector) {
 		this.wrapper = document.querySelector(wrapperSelector);
 		this.container = null;
+		this.filterBar = null;
+		this.filterInput = null;
+		this.filterButton = null;
+		this.historyHelper = null;
+		this.isFiltering = false;
 	}
 
 	/**
 	 * UIの初期化
-	 * @param {Object} options { title: string }
+	 * @param {Object} options { title: string, placeholder: string }
 	 */
 	init(options = {}) {
 		if (!this.wrapper) return;
-		const title = options.title ? `<h3>${options.title}</h3>` : ''
+		const title = options.title ? `<h3>${options.title}</h3>` : '';
+		const placeholder = options.placeholder || '作物・病害虫・時期・方法等で絞込';
+
+		// wrapper の親コンテナ（.step-scrollable）の直上にフィルターバーを配置
+		const parentContainer = this.wrapper.parentElement;
+		if (parentContainer) {
+			const prevBar = parentContainer.previousElementSibling;
+			if (prevBar && prevBar.classList.contains('detail-filter-bar')) {
+				prevBar.remove();
+			}
+			parentContainer.insertAdjacentHTML('beforebegin', `
+				<div class="detail-filter-container">
+					<form class="inputbar detail-filter-bar no-swipe" onsubmit="return false">
+						<input type="text" name="detailFilterInput" placeholder="${placeholder}" autocomplete="off" />
+						<button type="button" name="detailFilterButton">絞込</button>
+					</form>
+				</div>
+			`);
+			this.filterBar = parentContainer.previousElementSibling;
+			this.filterInput = this.filterBar.querySelector('input[name="detailFilterInput"]');
+			this.filterButton = this.filterBar.querySelector('button[name="detailFilterButton"]');
+			this._setupListeners();
+		}
+
 		this.wrapper.innerHTML = `
 			${title}
 			<div class="chem-detail-container"></div>
 		`;
 		this.container = this.wrapper.querySelector('.chem-detail-container');
+	}
+
+	_setupListeners() {
+		if (!this.filterButton || !this.filterInput) return;
+
+		this.historyHelper = new FilterHistoryHelper(
+			this.filterInput,
+			this.filterButton,
+			(saveHistory) => this._handleFilter(saveHistory),
+			{ storageKey: 'chemDetailFilterHistory', downward: true }
+		);
+	}
+
+	async _handleFilter(saveHistory = true) {
+		if (this.isFiltering) return;
+		this.isFiltering = true;
+		const defaultBtnText = '絞込';
+
+		if (this.filterButton && this.filterButton.textContent === '解除' && this.filterInput) {
+			this.filterInput.value = '';
+		}
+
+		try {
+			if (typeof waiting === 'function') await waiting(true, '絞り込み中...');
+			const val = this.filterInput ? this.filterInput.value : '';
+			const visibleCount = this.filter(val);
+			if (this.historyHelper) this.historyHelper.hide();
+
+			// 結果が1件以上あり、ユーザー操作による検索の場合のみ履歴保存
+			if (saveHistory && val.trim() !== '' && visibleCount > 0 && this.historyHelper) {
+				this.historyHelper.save(val);
+			}
+
+			if (this.filterButton && this.filterInput) {
+				this.filterButton.textContent = val.trim() === '' ? defaultBtnText : '解除';
+				if (this.filterButton.textContent === '解除') this.filterInput.blur();
+			}
+		} finally {
+			if (typeof waiting === 'function') await waiting(false);
+			this.isFiltering = false;
+		}
 	}
 
 	/**
@@ -306,8 +394,8 @@ class ChemDetailManager {
 					name: 'ingredients',
 					caption: '成分カード', prefix: '成分',
 					query: `
-						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso,dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas
-						from kihon left join ${tableName}	using(tsusho)
+						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas
+						from kihon left join ${tableName} using(tsusho)
 						where tsusho = '${chem}' group by ippanmei
 					`
 				},
@@ -353,13 +441,17 @@ class ChemDetailManager {
 				console.log(sqlObj.query.replace(/^\t+/gm, ''));
 				let result = db.exec(sqlObj.query);
 				const cleanedResult = result?.[0] ? cleanSqlResult(result[0]) : null;
+				const isUsage = sqlObj.name === 'usage';
 
-				html += `<h3>${sqlObj.caption}</h3>`;
+				html += isUsage
+					? `<h3 data-section="usage">${sqlObj.caption} <span class="count"></span></h3>`
+					: `<h3>${sqlObj.caption}</h3>`;
 
 				if (cleanedResult?.values?.length > 0) {
 					const cols = cleanedResult.columns;
 					const vals = cleanedResult.values;
 					vals.forEach(row => {
+						if (isUsage) html += '<div class="detail-card usage-card">';
 						if (row[0]) {
 							html += `<h4 class="row-title no-swipe">${sqlObj.prefix}${row[0]}</h4>`;
 						}
@@ -371,21 +463,197 @@ class ChemDetailManager {
 								const cls = rowCount % 2 === 0 ? ' class="even-row"' : '';
 								let colName = translateColumnName(cols[i]);
 								if (colName === '希釈倍数/使用量') colName = String(row[i]).match(/倍|原液/) ? '希釈倍数' : '使用量';
-								html += `<tr><th${cls}>${colName}</th><td${cls}>${row[i]}</td></tr>`;
+								const valStr = String(row[i]);
+								// 適用カードはハイライト復元用に元HTMLを data-raw に保持
+								const rawAttr = isUsage ? ` data-raw="${this._escapeAttr(valStr)}"` : '';
+								html += `<tr><th${cls}>${colName}</th><td${cls}${rawAttr}>${valStr}</td></tr>`;
 							}
 						}
 						html += '</table>';
+						if (isUsage) html += '</div>';
 					});
+					if (isUsage) {
+						html += '<p class="nodata hidden">該当する適用が見つかりませんでした。</p>';
+					}
 					html += '<div class="bottom-spacer"></div>';
 				} else {
 					html += '<p>該当する情報が見つかりませんでした。</p>';
 				}
 			}
 			this.container.innerHTML = html;
+
+			// 薬剤切替時はフィルター入力をリセットして全件表示（必要なら filter() に変更可）
+			if (this.filterInput) this.filterInput.value = '';
+			if (this.filterButton) this.filterButton.textContent = '絞込';
+			this.filter('');
 		} catch (e) {
 			console.error("詳細表示エラー:", e);
 		} finally {
 			waiting(false);
 		}
+	}
+
+	/**
+	 * 適用カードの絞り込みと一致箇所のハイライト（空白AND ＋ |OR ＋ 数値範囲対応）
+	 * @param {string} inputText
+	 */
+	filter(inputText = '') {
+		if (!this.container) return 0;
+		const cards = this.container.querySelectorAll('.usage-card');
+		const totalCount = cards.length;
+
+		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
+
+		const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
+		const andTerms = hanText.split(/\s+/).filter(Boolean);
+
+		const allHighlightPatterns = [];
+		const rangeMatchers = [];
+
+		const andPredicates = andTerms.map(andTerm => {
+			const orTerms = andTerm.split('|').filter(Boolean);
+			const orMatchers = orTerms.map(term => {
+				const rangeMatcher = typeof createUnitRangeMatcher === 'function'
+					? createUnitRangeMatcher(term)
+					: null;
+
+				if (rangeMatcher) {
+					rangeMatchers.push(rangeMatcher);
+					return (text) => rangeMatcher.test(text);
+				}
+
+				const org = toRegExpSource(term, 'c');
+				const hiraNorm = strNormalize(term).replaceAll('。', '.');
+				const hira = toRegExpSource(hiraNorm, 'r') || org;
+				const pattern = `${org}|${hira}`;
+				allHighlightPatterns.push(pattern);
+				const re = new RegExp(`(?:${pattern})`);
+				return (text) => re.test(text);
+			});
+
+			return (text) => orMatchers.some(fn => fn(text));
+		});
+
+		// 通常キーワード用のハイライト正規表現
+		const combinedRegex = allHighlightPatterns.length > 0
+			? new RegExp(`(${allHighlightPatterns.join('|')})`, 'g')
+			: null;
+
+		let visibleCount = 0;
+
+		cards.forEach(card => {
+			if (!card.dataset.searchText) {
+				card.dataset.searchText = strconv(card.textContent);
+			}
+			const visible = andPredicates.length === 0 || andPredicates.every(pred => pred(card.dataset.searchText));
+			card.classList.toggle('hidden', !visible);
+
+			if (visible) {
+				visibleCount++;
+				card.querySelectorAll('td[data-raw]').forEach(td => {
+					const rawHtml = td.dataset.raw;
+					td.innerHTML = (combinedRegex || rangeMatchers.length > 0)
+						? this._highlightHtml(rawHtml, combinedRegex, rangeMatchers)
+						: rawHtml;
+				});
+			}
+		});
+
+		const nodataEl = this.container.querySelector('.nodata');
+		if (nodataEl) {
+			nodataEl.classList.toggle('hidden', totalCount === 0 || visibleCount > 0);
+		}
+		const countEl = this.container.querySelector('h3[data-section="usage"] .count');
+		if (countEl && totalCount > 0) {
+			countEl.textContent = `(${visibleCount}/${totalCount})`;
+		}
+
+		const scrollContainer = this.wrapper.parentElement;
+		if (scrollContainer && scrollContainer.classList.contains('step-scrollable')) {
+			scrollContainer.scrollTop = 0;
+		}
+
+		return visibleCount;
+	}
+
+	/**
+	 * HTMLタグ（<br>等）を壊さずにテキスト部分のみハイライトする
+	 * strconv による文字数変化（濁点結合・全半角変換等）でも位置ズレしないようマッピングを行う
+	 */
+	_highlightHtml(htmlStr, regex, rangeMatchers = []) {
+		return htmlStr.split(/(<[^>]+>)/g).map(part => {
+			if (part.startsWith('<') || part === '') return part;
+
+			let normPart = '';
+			const indexMap = [];
+			let origIdx = 0;
+
+			for (const ch of part) {
+				const normCh = strconv(ch);
+				for (let k = 0; k < normCh.length; k++) {
+					indexMap.push(origIdx);
+				}
+				normPart += normCh;
+				origIdx += ch.length;
+			}
+			indexMap.push(part.length);
+
+			// ハイライト対象区間 [origStart, origEnd] を収集
+			const spans = [];
+
+			// 1. 通常キーワードのマッチ区間
+			if (regex) {
+				regex.lastIndex = 0;
+				let match;
+				while ((match = regex.exec(normPart)) !== null) {
+					if (match[0].length === 0) {
+						regex.lastIndex++;
+						continue;
+					}
+					spans.push([indexMap[match.index], indexMap[match.index + match[0].length]]);
+				}
+			}
+
+			// 2. 数値範囲のマッチ区間（範囲内に収まっている箇所・前日など）
+			for (const rm of rangeMatchers) {
+				for (const [normStart, normEnd] of rm.findMatches(normPart)) {
+					spans.push([indexMap[normStart], indexMap[normEnd]]);
+				}
+			}
+
+			if (spans.length === 0) return part;
+
+			// 区間を開始位置順にソートし、重複・隣接区間をマージ
+			spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+			const merged = [spans[0]];
+			for (let i = 1; i < spans.length; i++) {
+				const prev = merged[merged.length - 1];
+				const curr = spans[i];
+				if (curr[0] <= prev[1]) {
+					prev[1] = Math.max(prev[1], curr[1]);
+				} else {
+					merged.push(curr);
+				}
+			}
+
+			let result = '';
+			let lastOrigIdx = 0;
+			for (const [origStart, origEnd] of merged) {
+				if (origStart !== undefined && origEnd !== undefined && origStart >= lastOrigIdx) {
+					result += part.slice(lastOrigIdx, origStart)
+						+ `<mark class="detail-highlight">${part.slice(origStart, origEnd)}</mark>`;
+					lastOrigIdx = origEnd;
+				}
+			}
+			return result + part.slice(lastOrigIdx);
+		}).join('');
+	}
+
+	_escapeAttr(str) {
+		return str
+			.replace(/&/g, '&amp;')
+			.replace(/"/g, '&quot;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;');
 	}
 }

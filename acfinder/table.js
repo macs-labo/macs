@@ -289,12 +289,21 @@ function outputTable(selector, result, option = {}) {
 				`).join('')}
 			</select>
 		</span>
+		<span class="footer_filter" style="display: none;">
+			<form class="inputbar cross-filter-form" onsubmit="return false">
+				<input type="text" name="crossFilterInput" placeholder="全列横断絞込" autocomplete="off" />
+				<button type="button" name="crossFilterButton">絞込</button>
+			</form>
+		</span>
 		<span class="footer_text"></span>
 	`;
 
 	const filterClear = footer.querySelector('[data-action="filter-clear"]');
 	const showAllColumnsButton = footer.querySelector('[data-action="show-all-columns"]');
 	const rowsSelect = footer.querySelector('select');
+	const footerFilter = footer.querySelector('.footer_filter');
+	const crossFilterInput = footer.querySelector('input[name="crossFilterInput"]');
+	const crossFilterButton = footer.querySelector('button[name="crossFilterButton"]');
 	const footerText = footer.querySelector('.footer_text');
 	const exportButtons = {};
 	buttons.forEach(button => {
@@ -309,30 +318,43 @@ function outputTable(selector, result, option = {}) {
 	const defPageSize = 1000;
 
 	var tableData = cleanSqlResult(result[0]);
+	const SEARCH_COL_KEY = 'int_search';
 	
-	// 列定義を作成（データマッピング用＆ヘッダーアラインメント）
-	const columns = tableData.columns.map(col => {
-		const columnDefinition = {
-			data: col,
-			headerClassName: 'htLeft'
-		};
-		// 'int_' で始まるカラムには 'type: 'numeric'' を追加
-		if (col.startsWith('int_')) {
-			columnDefinition.type = 'numeric';
-		}
-		return columnDefinition;
+	// 列定義を作成（データマッピング用＆ヘッダーアラインメント、先頭に検索用隠し列 int_search を追加）
+	const columns = [
+		{ data: SEARCH_COL_KEY, headerClassName: 'htLeft' },
+		...tableData.columns.map(col => {
+			const columnDefinition = {
+				data: col,
+				headerClassName: 'htLeft'
+			};
+			// 'int_' で始まるカラムには 'type: 'numeric'' を追加
+			if (col.startsWith('int_')) {
+				columnDefinition.type = 'numeric';
+			}
+			return columnDefinition;
+		})
+	];
+
+	// カラム名の日本語変換（先頭に検索用ヘッダーを追加）
+	const columnNames = ['_search', ...tableData.columns.map(translateColumnName)];
+
+	// 行データを取得（全カラム結合＆正規化済みの検索用文字列を int_search に格納）
+	const data = tableData.values.map(row => {
+		const obj = {};
+		const searchParts = [];
+		tableData.columns.forEach((colName, i) => {
+			const val = row[i];
+			obj[colName] = val;
+			if (val !== null && val !== undefined && val !== '') {
+				searchParts.push(String(val));
+			}
+		});
+		// chem.js と同様に strconv で事前正規化しておくことで高速化
+		const joined = searchParts.join('\t');
+		obj[SEARCH_COL_KEY] = typeof strconv === 'function' ? strconv(joined) : joined.toLowerCase();
+		return obj;
 	});
-
-	// カラム名の日本語変換
-	const columnNames = tableData.columns.map(translateColumnName);
-
-	// 行データを取得
-	const data = tableData.values.map(row => 
-		columns.reduce((obj, col, i) => {
-			obj[col.data] = row[i];
-			return obj;
-		}, {})
-	);
 
 	// ドロップダウンメニュー項目の定義
 	const dropdownMenuItems = [
@@ -508,11 +530,12 @@ function outputTable(selector, result, option = {}) {
 		manualColumnMove: true, // 列移動プラグインを有効化
 		manualColumnResize: true, // 列幅変更を有効化
 		manualColumnFreeze: true, // 列固定を有効化
-		//hiddenColumns: { indicators: true }, // 列非表示を有効化
 		columnSorting: true, // 列ソートを有効化
 		filters: true, // フィルタープラグインを有効化
 		dropdownMenu: dropdownMenuItems, // 必要なドロップダウンメニュー（フィルター含む）のみ設定
 		contextMenu: contextMenuItems, // 必要なコンテキストメニューのみ設定
+		//hiddenColumns: { columns: [0], indicators: false }, // 0列目(int_search)を常に非表示
+		//hiddenColumns: { columns: [0] }, // 0列目(int_search)を常に非表示
 		
 		// 行データダイアログ表示（ダブルクリック）
 		afterOnCellMouseDown: function(event, coords, TD) {
@@ -564,16 +587,17 @@ function outputTable(selector, result, option = {}) {
 			// 最大列幅を設定(1カラムテーブルなら 100%、テーブル全幅がラッパー幅以下なら最大列幅非設定)
 			//const wtHiderWidth = parseFloat(tableContainer.querySelector('.wtHider').style.width); // wtHider.style.width が一定しない
 			const wrapperWidth = tableWrapper.getBoundingClientRect().width;
-			return this.countCols() === 1 ? wrapperWidth : maxColChars === 0 ? width : width > maxColWidth ? maxColWidth : width;
+			return this.countCols() === 2 ? wrapperWidth : maxColChars === 0 ? width : width > maxColWidth ? maxColWidth : width;
 		},
 		afterInit: function() {
+			this.updateSettings({ hiddenColumns: { indicators: true } });
+			hideEmptyColumns(this);
 			resetContainerWidth(this);
 			updatePagination(this);
 			updateRowsSelect(this);
 			updateContainerRect(this);
 			updatePageSize(this);
 			updateFooter(this);
-			this.updateSettings({ hiddenColumns: { indicators: true } });
 		},
 		afterFilter: function() {
 			hideEmptyColumns(this);
@@ -609,6 +633,12 @@ function outputTable(selector, result, option = {}) {
 		const numRows = hot.countRows(); // フィルター後の表示行数
 
 		for (let col = 0; col < numCols; col++) {
+			const physCol = hot.toPhysicalColumn(col);
+			// 検索用隠し列(物理インデックス0)は常に非表示を維持
+			if (physCol === 0) {
+				hiddenColumnsPlugin.hideColumn(col);
+				continue;
+			}
 			let hasData = false;
 			for (let row = 0; row < numRows; row++) {
 				const cellValue = hot.getDataAtCell(row, col); // フィルター後の表示データ
@@ -627,9 +657,11 @@ function outputTable(selector, result, option = {}) {
 	}
 
 	function showAllColumns() {
-		if (currentHideColumns.length === 0) return;
+		// 検索用隠し列(物理インデックス0)は除外して再表示
+		const colsToShow = currentHideColumns.filter(col => col !== 0);
+		if (colsToShow.length === 0) return;
 		const hiddenColumnsPlugin = table.getPlugin('hiddenColumns');
-		hiddenColumnsPlugin.showColumns(currentHideColumns); // 全非表示カラムを再表示
+		hiddenColumnsPlugin.showColumns(colsToShow); // 全非表示カラムを再表示
 		resetContainerWidth(table);
 		updateContainerRect(table);
 		table.render();
@@ -717,7 +749,9 @@ function outputTable(selector, result, option = {}) {
 	function updatePagination(hot) {
 		const rows = hot.countSourceRows();
 		const showPagination = rows > currentRowsWindow || !hidePaginationU20;
-		//console.log(`showPagination: ${showPagination}`);
+		if (footerFilter) {
+			footerFilter.style.display = showPagination ? '' : 'none';
+		}
 		if (!showPagination) {
 			hot.updateSettings({ pagination: false });
 		} else {
@@ -733,11 +767,9 @@ function outputTable(selector, result, option = {}) {
 					showPageSize: true,
 					showCounter: true,
 					showNavigation: true,
-					//uiContainer: footer,
 				}
 			});
 		}
-		//return showPagination;
 	}
 
 	function updatePageSize(hot) {
@@ -771,18 +803,19 @@ function outputTable(selector, result, option = {}) {
 		const tableWidth = (wtHiderWidth < wtHolderWidth) ? wtHiderWidth : wtHolderWidth;
 		const wtHolderHeight = parseFloat(wtHolder.height);
 		const wtHiderHeight = parseFloat(wtHider.height);
-		const sbarWidth = wtHiderHeight > wtHolderHeight ? scrollbarWidth : 0; // 垂直スクロールバーがある場合はスクロールバーの幅を設定
+		const sbarWidth = wtHiderHeight > wtHolderHeight ? scrollbarWidth : 0;
 		let options = {};
 		if (sbarWidth > 0 && pagination && (tableWidth + sbarWidth < wtHolderWidth)) {
-			options['width'] = tableWidth + sbarWidth; // ビューポートより幅が狭いテーブルは、テーブル右わきにスクロールバーが出るようテーブル幅を設定
+			options['width'] = tableWidth + sbarWidth;
 		}
 		const paginationHeight = pagination ? defPaginHeight : 0;
 		let rows = hot.countRows();
 		rows = rows < currentRowsWindow ? rows : currentRowsWindow;
 		const logicalHeight = rows * rowHeight + headerHeight;
-		const tableHeight = (wtHiderHeight < wtHolderHeight) ? wtHiderHeight : (wtHolderHeight > logicalHeight) ? wtHolderHeight : logicalHeight;
-		const sbarHeight = wtHiderWidth > wtHolderWidth ? scrollbarWidth : 0; // 水平スクロールバーがある場合はスクロールバーの高さを設定
-		options['height'] = tableHeight + paginationHeight + sbarHeight // ページネーション、水平スクロールバーの高さをテーブル高に加算
+		// wtHolderHeight が論理高さを超えて引きずられないよう logicalHeight を上限にする
+		const tableHeight = (wtHiderHeight < logicalHeight) ? wtHiderHeight : logicalHeight;
+		const sbarHeight = wtHiderWidth > wtHolderWidth ? scrollbarWidth : 0;
+		options['height'] = tableHeight + paginationHeight + sbarHeight;
 		hot.updateSettings(options);
 	}
 
@@ -908,7 +941,8 @@ function outputTable(selector, result, option = {}) {
 		const colCount = table.countCols();
 		const visibleIndices = [];
 		for (let i = 0; i < colCount; i++) {
-			if (!hcp.isHidden(table.toPhysicalColumn(i))) {
+			const physCol = table.toPhysicalColumn(i);
+			if (physCol !== 0 && !hcp.isHidden(physCol)) {
 				visibleIndices.push(i);
 			}
 		}
@@ -952,11 +986,163 @@ function outputTable(selector, result, option = {}) {
 		return caption === '' ? lastUpdate : `${caption} (${lastUpdate})`;
 	}
 
+	// 全列横断フィルター実行関数（スペース区切りAND ＋ |区切りOR ＋ 数値範囲対応）
+	let isCrossFiltering = false;
+	function applyCrossFilter(inputText = '') {
+		const filtersPlugin = table.getPlugin('filters');
+		const searchVisualCol = table.toVisualColumn(0);
+
+		filtersPlugin.removeConditions(searchVisualCol);
+
+		const trimmed = inputText.trim();
+		if (trimmed !== '') {
+			const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
+			const hanText = typeof inputText.toHan === 'function'
+				? inputText.toHan().trim().replace(/\s*\|\s*/g, '|')
+				: trimmed.replace(/｜/g, '|').replace(/\s*\|\s*/g, '|');
+			const andTerms = hanText.split(/\s+/).filter(Boolean);
+
+			// 各 AND 条件ごとに「その AND 条件を満たすか判定する関数」を作る
+			const andPredicates = andTerms.map(andTerm => {
+				const orTerms = andTerm.split('|').filter(Boolean);
+
+				// OR 内の各語について、範囲マッチャーと通常の正規表現を用意
+				const orMatchers = orTerms.map(term => {
+					const rangeMatcher = typeof createUnitRangeMatcher === 'function'
+						? createUnitRangeMatcher(term)
+						: null;
+
+					let textRegex;
+					if (typeof strconv === 'function' && typeof strNormalize === 'function') {
+						const org = toRegExpSource(term, 'c');
+						const hiraNorm = strNormalize(term).replaceAll('。', '.');
+						const hira = toRegExpSource(hiraNorm, 'r') || org;
+						textRegex = new RegExp(`(?:${org}|${hira})`);
+					} else {
+						textRegex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+					}
+
+					return (val) => {
+						if (rangeMatcher) {
+							return rangeMatcher.test(val);
+						}
+						return textRegex.test(val);
+					};
+				});
+
+				return (val) => orMatchers.some(fn => fn(val));
+			});
+
+			if (andPredicates.length > 0) {
+				const matchedValues = [];
+				for (let i = 0; i < data.length; i++) {
+					const val = data[i][SEARCH_COL_KEY];
+					if (andPredicates.every(pred => pred(val))) {
+						matchedValues.push(val);
+					}
+				}
+				filtersPlugin.addCondition(searchVisualCol, 'by_value', [matchedValues]);
+			}
+		}
+
+		filtersPlugin.filter();
+	}
+
+	let historySelectedIndex = -1;
+
+	function renderCrossFilterHistory(filterKeyword = '') {
+		if (!crossFilterHistoryList) return;
+		const allHistory = getCrossFilterHistory();
+		// 入力途中の文字があれば部分一致で絞り込み（空なら全件表示）
+		const kw = filterKeyword.trim().toLowerCase();
+		const filtered = kw
+			? allHistory.filter(item => item.toLowerCase().includes(kw))
+			: allHistory;
+
+		historySelectedIndex = -1;
+		if (filtered.length === 0) {
+			crossFilterHistoryList.innerHTML = '';
+			crossFilterHistoryList.classList.add('hidden');
+			return;
+		}
+
+		crossFilterHistoryList.innerHTML = filtered.map((item, idx) => {
+			const escaped = item
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;');
+			return `<li data-index="${idx}" data-value="${escaped}">
+				<span class="history-text">${escaped}</span>
+				<span class="history-del" title="履歴から削除">×</span>
+			</li>`;
+		}).join('');
+		crossFilterHistoryList.classList.remove('hidden');
+	}
+
+	function hideCrossFilterHistory() {
+		if (!crossFilterHistoryList) return;
+		crossFilterHistoryList.classList.add('hidden');
+		historySelectedIndex = -1;
+	}
+
+	function updateHistorySelection(items) {
+		items.forEach((li, idx) => {
+			const active = idx === historySelectedIndex;
+			li.classList.toggle('active', active);
+			if (active) {
+				li.scrollIntoView({ block: 'nearest' });
+				crossFilterInput.value = li.dataset.value;
+				if (crossFilterButton && crossFilterButton.textContent === '解除') {
+					crossFilterButton.textContent = '絞込';
+				}
+			}
+		});
+	}
+
+	let crossFilterHistory = null;
+
+	function handleCrossFilter(saveHistory = true) {
+		if (isCrossFiltering || !crossFilterInput || !crossFilterButton) return;
+		isCrossFiltering = true;
+		try {
+			if (crossFilterButton.textContent === '解除') {
+				crossFilterInput.value = '';
+			}
+			const val = crossFilterInput.value;
+			applyCrossFilter(val);
+			if (crossFilterHistory) crossFilterHistory.hide();
+
+			// 結果が1件以上あり、ユーザー操作による検索の場合のみ履歴保存
+			if (saveHistory && val.trim() !== '' && table.countRows() > 0 && crossFilterHistory) {
+				crossFilterHistory.save(val);
+			}
+
+			crossFilterButton.textContent = val.trim() === '' ? '絞込' : '解除';
+			if (crossFilterButton.textContent === '解除') {
+				crossFilterInput.blur();
+			}
+		} finally {
+			isCrossFiltering = false;
+		}
+	}
+
+	if (crossFilterButton && crossFilterInput && typeof FilterHistoryHelper !== 'undefined') {
+		crossFilterHistory = new FilterHistoryHelper(
+			crossFilterInput,
+			crossFilterButton,
+			(saveHistory) => handleCrossFilter(saveHistory),
+			{ storageKey: 'crossFilterHistory', downward: false } // フッター配置のため上方向展開
+		);
+	}
+
 	filterClear.addEventListener('click', () => {
+		if (crossFilterInput) crossFilterInput.value = '';
+		if (crossFilterButton) crossFilterButton.textContent = '絞込';
+
 		const filtersPlugin = table.getPlugin('filters');
 		filtersPlugin.clearConditions();
 		filtersPlugin.filter();
-		//showAllColumns();
 		resetContainerWidth(table);
 		table.render();
 		updateRowsSelect(table);
@@ -1287,7 +1473,7 @@ function showRowDataDialog(rowData, columns, headers) {
 		const label = headers[index];
 		const value = rowData[key];
 
-		if (value === null || value === '') return;
+		if (key === 'int_search' || value === null || value === '') return;
 
 		const tr = document.createElement('tr');
 
@@ -1372,7 +1558,7 @@ async function updateTableWidth(hot, containerWidth) {
 	//const wtHolder = tableContainer.querySelector('.wtHolder').style;
 	const wtHider = tableContainer.querySelector('.wtHider').style;
 	const wtHiderWidth = parseFloat(wtHider.width);
-	const singleCol = hot.countCols() === 1;
+	const singleCol = hot.countCols() === 2;
 	if (singleCol) {
 		hot.updateSettings({ width: containerWidth, height: 'auto' });
 	}	else if (tableWidth > containerWidth || wtHiderWidth > containerWidth || wtHiderWidth > tableWidth) {

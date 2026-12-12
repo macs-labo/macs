@@ -1,5 +1,4 @@
 /* 作物ツリー表示 */
-
 // m_sakumotsu 検索結果から作物ツリー生成
 function buildCropTree(sqlResult) {
 	// idsakuからclass cまでのID部分を取得し、残りを0埋めした構造IDを返す
@@ -240,7 +239,7 @@ class CropTreeManager {
 			${methodHtml}
 			<h3>作物名選択</h3>
 			<form id="filterForm${idSuffix}" class="inputbar" onsubmit="return false;">
-				<input type="text" id="filterInput${idSuffix}" name="filterInput" placeholder="絞込作物名" title="指定例： [なす]部分一致 [:なす]前方一致 [なす:]後方一致 [:なす:]完全一致" autocomplete="on" />
+				<input type="text" id="filterInput${idSuffix}" name="filterInput" placeholder="絞込作物名" title="指定例： [なす]部分一致 [:なす]前方一致 [なす:]後方一致 [:なす:]完全一致" autocomplete="off" />
 				<button type="button" id="filterButton${idSuffix}">絞込</button>
 			</form>
 			<div class="treebox">
@@ -369,42 +368,35 @@ class CropTreeManager {
 
 		// フィルタ
 		let isFiltering = false;
-		this.doFilter = async () => {
+		let historyHelper = null;
+		this.doFilter = async (saveHistory = true) => {
 			if (isFiltering) return;
 			isFiltering = true;
 			if (filterButton.textContent === '解除') filterInput.value = '';
 			const val = filterInput.value;
-			filterButton.textContent = val === '' ? '絞込' : '解除';
+			filterButton.textContent = val.trim() === '' ? '絞込' : '解除';
 
-			// 描画を確実に行わせるため、waiting() を利用して一旦制御をブラウザに戻します。
-			// これにより「絞込」から「解除」への表示変更や、ローディング表示が即座に反映されます。
 			await waiting(true, '絞り込み中...');
 
 			try {
-				this._applyFilter(val);
+				const matchedCount = this._applyFilter(val);
+				if (historyHelper) historyHelper.hide();
+				if (saveHistory && val.trim() !== '' && matchedCount > 0 && historyHelper) {
+					historyHelper.save(val);
+				}
 				if (filterButton.textContent === '解除') filterInput.blur();
 			} finally {
 				isFiltering = false;
 				await waiting(false);
 			}
 		};
-		// ボタンクリック時に入力欄の blur による change イベントの重複発火を防止します
-		filterButton.addEventListener('mousedown', (e) => {
-			if (document.activeElement === filterInput) e.preventDefault();
-		});
-		filterButton.addEventListener('click', this.doFilter);
-		filterInput.addEventListener('change', this.doFilter);
-		filterInput.addEventListener('input', (e) => {
-			if (e.target.value === '') {
-				if (typeof isMobile === 'undefined' || !isMobile) {
-					this.doFilter();
-				} else {
-					filterButton.textContent = '絞込';
-				}
-			} else {
-				if (filterButton.textContent === '解除') filterButton.textContent = '絞込';
-			}
-		});
+
+		historyHelper = new FilterHistoryHelper(
+			filterInput,
+			filterButton,
+			(saveHistory) => this.doFilter(saveHistory),
+			{ storageKey: 'cropFilterHistory', downward: true }
+		);
 		filterForm.addEventListener('submit', (e) => e.preventDefault());
 
 		// 全解除
@@ -461,7 +453,7 @@ class CropTreeManager {
 		if (filterInput) {
 			if (!crops && this.checkedCrops.length > 0) crops = this.checkedCrops.map(item => item.sakumotsu).join(' ');
 			filterInput.value = crops.replaceAll(',', ' ');
-			this.doFilter();
+			this.doFilter(false);
 		}
 	}
 
@@ -501,6 +493,7 @@ class CropTreeManager {
 			});
 		}
 		tree.update();
+		return matchedNodes.size;
 	}
 
 	clearAll(silent = false) {
