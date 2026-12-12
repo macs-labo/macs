@@ -309,32 +309,40 @@ if (typeof FilterHistoryHelper === 'undefined') {
  * @param {string} term 半角化済みの検索語 (例: "1500倍", "2.5kg")
  * @returns {{ test: (targetText: string) => boolean, highlightRegex: RegExp } | null}
  */
+/**
+ * 検索語が「数値 + 単位」の場合、範囲表記（例: 1,000倍-2,000倍, 100～200L/10a）にマッチする判定器を返す
+ * 該当しない検索語の場合は null を返す
+ * @param {string} term 半角化済みの検索語 (例: "1500倍", "2.5kg", "150L/10a")
+ */
 function createUnitRangeMatcher(term) {
-	// 「数値(カンマ・小数点含む) + 単位(1文字以上)」に分解
-	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,|～〜\-ー－−]+)$/);
+	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a")」に分解
+	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,~～〜\-ー－−|][^\s,~～〜\-ー－−|]*)$/);
 	if (!m) return null;
 
 	const searchVal = parseFloat(m[1].replace(/,/g, ''));
 	if (Number.isNaN(searchVal)) return null;
 
-	// 単位部分を正規化（ひらがな/カタカナ・全半角揺れ吸収）
 	const rawUnit = m[2];
 	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
 	const escapedUnit = normUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-	// strconv 後のチルダ・ハイフン類（~ を含む）をすべて網羅
+	// 検索語自体に "/10a" が含まれていなければ、対象側の "/10a" 付き表記も許容する
+	const per10aSuffix = normUnit.endsWith('/10a') ? '' : '(?:\\/10a)?';
+
+	// 範囲区切り文字（strconv 後の ~ や各種ハイフン）
 	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
 
-	// 範囲パターン正規表現（正規化済みテキストに対して実行）
-	// 例: "1,000倍-2,000倍" / "1000～2000倍" / "2.5kg" / "100～200g/10a"
-	// グループ1: 下限数値, グループ2: 上限数値(省略時は単一値)
+	// 単位の直後に「当たり/当り/あたり」が続く場合は「1株当たり〜」等の基準量なので除外
+	const notPerPrefix = '(?!\\s*(?:当たり|当り|あたり))';
+
+	// グループ1: 下限数値, グループ2: 上限数値 / グループ3: 単一数値
 	const rangeRegex = new RegExp(
-		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}`,
+		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit}${per10aSuffix}${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}` +
+		`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}`,
 		'g'
 	);
 
 	return {
-		// テキスト内に範囲内となる数値表記が1つでもあれば true
 		test(normTargetText) {
 			rangeRegex.lastIndex = 0;
 			let match;
@@ -350,7 +358,6 @@ function createUnitRangeMatcher(term) {
 			}
 			return false;
 		},
-		// ハイライト用：マッチした箇所のうち、実際に範囲内である文字列だけを判定するための正規表現
 		rangeRegex,
 		searchVal
 	};
