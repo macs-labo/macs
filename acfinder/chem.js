@@ -183,17 +183,25 @@ class ChemListManager {
 		const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
 		const andTerms = hanText.split(/\s+/).filter(Boolean);
 
-		// 2. 各AND単位の中を '|' で分割し、ORパターン正規表現を生成
-		const regexes = andTerms.map(andTerm => {
+		// 2. 各AND単位の中を '|' で分割し、OR判定関数（数値範囲または正規表現）の配列を生成
+		const andPredicates = andTerms.map(andTerm => {
 			const orTerms = andTerm.split('|').filter(Boolean);
-			const patterns = orTerms.map(term => {
+			const orMatchers = orTerms.map(term => {
+				const rangeMatcher = typeof createUnitRangeMatcher === 'function'
+					? createUnitRangeMatcher(term)
+					: null;
+				if (rangeMatcher) {
+					return (target) => rangeMatcher.test(target);
+				}
+
 				const org = toRegExpSource(term, 'c');
 				// ローマ字変換で「.」が「。」になるため、正規表現の記号に戻す
 				const hiraNorm = strNormalize(term).replaceAll('。', '.');
 				const hira = toRegExpSource(hiraNorm, 'r') || org;
-				return `${org}|${hira}`;
+				const re = new RegExp(`(?:${org}|${hira})`);
+				return (target) => re.test(target);
 			});
-			return new RegExp(`(?:${patterns.join('|')})`);
+			return (target) => orMatchers.some(fn => fn(target));
 		});
 
 		const catRegex = catText === '' ? null : new RegExp(catText);
@@ -225,10 +233,15 @@ class ChemListManager {
 			// 通常アイテムの判定
 			// カテゴリーマッチ判定
 			const matchesCat = !catRegex || catRegex.test(item.dataset.info);
-			// テキストマッチ判定 (空白AND / |OR検索)
+			// テキストマッチ判定 (空白AND / |OR / 数値・日数範囲検索)
 			// data-extra は文字絞込のみの対象(区分の判定には使わない)
-			const target = strconv(item.dataset.extra ? `${item.dataset.info}|${item.dataset.extra}` : item.dataset.info);
-			const matchesText = regexes.length === 0 || regexes.every(re => re.test(target));
+			if (!item.dataset.searchText) {
+				const rawTarget = item.dataset.extra
+					? `${item.dataset.info}|${item.dataset.extra}`
+					: item.dataset.info;
+				item.dataset.searchText = strconv(rawTarget);
+			}
+			const matchesText = andPredicates.length === 0 || andPredicates.every(pred => pred(item.dataset.searchText));
 
 			const visible = matchesCat && matchesText;
 			item.classList.toggle('hidden', !visible);
