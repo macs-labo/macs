@@ -481,7 +481,7 @@ class ChemDetailManager {
 	}
 
 	/**
-	 * 適用カードの絞り込みと一致箇所のハイライト（空白AND ＋ |OR対応）
+	 * 適用カードの絞り込みと一致箇所のハイライト（空白AND ＋ |OR ＋ 数値範囲対応）
 	 * @param {string} inputText
 	 */
 	filter(inputText = '') {
@@ -489,28 +489,39 @@ class ChemDetailManager {
 		const cards = this.container.querySelectorAll('.usage-card');
 		const totalCount = cards.length;
 
-		// メタキャラクタをエスケープして strconv で正規化
 		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
 
-		// 1. 半角化・'|' 前後の空白詰めを行い、スペース区切り（AND単位）に分割
 		const hanText = inputText.toHan().trim().replace(/\s*\|\s*/g, '|');
 		const andTerms = hanText.split(/\s+/).filter(Boolean);
 
-		// 2. 各AND単位の中を '|' で分割し、ORパターン文字列を生成
 		const allHighlightPatterns = [];
-		const regexes = andTerms.map(andTerm => {
+		const rangeMatchers = [];
+
+		const andPredicates = andTerms.map(andTerm => {
 			const orTerms = andTerm.split('|').filter(Boolean);
-			const patterns = orTerms.map(term => {
+			const orMatchers = orTerms.map(term => {
+				const rangeMatcher = typeof createUnitRangeMatcher === 'function'
+					? createUnitRangeMatcher(term)
+					: null;
+
+				if (rangeMatcher) {
+					rangeMatchers.push(rangeMatcher);
+					return (text) => rangeMatcher.test(text);
+				}
+
 				const org = toRegExpSource(term, 'c');
 				const hiraNorm = strNormalize(term).replaceAll('。', '.');
 				const hira = toRegExpSource(hiraNorm, 'r') || org;
-				return `${org}|${hira}`;
+				const pattern = `${org}|${hira}`;
+				allHighlightPatterns.push(pattern);
+				const re = new RegExp(`(?:${pattern})`);
+				return (text) => re.test(text);
 			});
-			allHighlightPatterns.push(...patterns);
-			return new RegExp(`(?:${patterns.join('|')})`);
+
+			return (text) => orMatchers.some(fn => fn(text));
 		});
 
-		// ハイライト用正規表現（ORで指定されたすべての語をまとめてハイライト）
+		// 通常キーワード用のハイライト正規表現
 		const combinedRegex = allHighlightPatterns.length > 0
 			? new RegExp(`(${allHighlightPatterns.join('|')})`, 'g')
 			: null;
@@ -521,15 +532,15 @@ class ChemDetailManager {
 			if (!card.dataset.searchText) {
 				card.dataset.searchText = strconv(card.textContent);
 			}
-			const visible = regexes.length === 0 || regexes.every(re => re.test(card.dataset.searchText));
+			const visible = andPredicates.length === 0 || andPredicates.every(pred => pred(card.dataset.searchText));
 			card.classList.toggle('hidden', !visible);
 
 			if (visible) {
 				visibleCount++;
 				card.querySelectorAll('td[data-raw]').forEach(td => {
 					const rawHtml = td.dataset.raw;
-					td.innerHTML = combinedRegex
-						? this._highlightHtml(rawHtml, combinedRegex)
+					td.innerHTML = (combinedRegex || rangeMatchers.length > 0)
+						? this._highlightHtml(rawHtml, combinedRegex, rangeMatchers)
 						: rawHtml;
 				});
 			}
@@ -544,7 +555,6 @@ class ChemDetailManager {
 			countEl.textContent = `(${visibleCount}/${totalCount})`;
 		}
 
-		// スクロール位置を先頭に戻す
 		const scrollContainer = this.wrapper.parentElement;
 		if (scrollContainer && scrollContainer.classList.contains('step-scrollable')) {
 			scrollContainer.scrollTop = 0;
@@ -557,16 +567,14 @@ class ChemDetailManager {
 	 * HTMLタグ（<br>等）を壊さずにテキスト部分のみハイライトする
 	 * strconv による文字数変化（濁点結合・全半角変換等）でも位置ズレしないようマッピングを行う
 	 */
-	_highlightHtml(htmlStr, regex) {
+	_highlightHtml(htmlStr, regex, rangeMatchers = []) {
 		return htmlStr.split(/(<[^>]+>)/g).map(part => {
 			if (part.startsWith('<') || part === '') return part;
 
-			// 元の文字列(part)と正規化後文字列(normPart)のインデックス対応表を構築
 			let normPart = '';
-			const indexMap = []; // indexMap[normIndex] = origIndex
+			const indexMap = [];
 			let origIdx = 0;
 
-			// サロゲートペアや結合濁点も考慮して1文字ずつ走査
 			for (const ch of part) {
 				const normCh = strconv(ch);
 				for (let k = 0; k < normCh.length; k++) {
@@ -575,21 +583,62 @@ class ChemDetailManager {
 				normPart += normCh;
 				origIdx += ch.length;
 			}
-			indexMap.push(part.length); // 終端インデックス
+			indexMap.push(part.length);
+
+			// ハイライト対象区間 [origStart, origEnd] を収集
+			const spans = [];
+
+			// 1. 通常キーワードのマッチ区間
+			if (regex) {
+				regex.lastIndex = 0;
+				let match;
+				while ((match = regex.exec(normPart)) !== null) {
+					if (match[0].length === 0) {
+						regex.lastIndex++;
+						continue;
+					}
+					spans.push([indexMap[match.index], indexMap[match.index + match[0].length]]);
+				}
+			}
+
+			// 2. 数値範囲のマッチ区間（範囲内に収まっている箇所のみ）
+			for (const rm of rangeMatchers) {
+				rm.rangeRegex.lastIndex = 0;
+				let match;
+				while ((match = rm.rangeRegex.exec(normPart)) !== null) {
+					let isHit = false;
+					if (match[1] !== undefined && match[2] !== undefined) {
+						const min = parseFloat(match[1].replace(/,/g, ''));
+						const max = parseFloat(match[2].replace(/,/g, ''));
+						isHit = rm.searchVal >= min && rm.searchVal <= max;
+					} else if (match[3] !== undefined) {
+						const val = parseFloat(match[3].replace(/,/g, ''));
+						isHit = rm.searchVal === val;
+					}
+					if (isHit) {
+						spans.push([indexMap[match.index], indexMap[match.index + match[0].length]]);
+					}
+				}
+			}
+
+			if (spans.length === 0) return part;
+
+			// 区間を開始位置順にソートし、重複・隣接区間をマージ
+			spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+			const merged = [spans[0]];
+			for (let i = 1; i < spans.length; i++) {
+				const prev = merged[merged.length - 1];
+				const curr = spans[i];
+				if (curr[0] <= prev[1]) {
+					prev[1] = Math.max(prev[1], curr[1]);
+				} else {
+					merged.push(curr);
+				}
+			}
 
 			let result = '';
 			let lastOrigIdx = 0;
-			regex.lastIndex = 0;
-			let match;
-
-			while ((match = regex.exec(normPart)) !== null) {
-				if (match[0].length === 0) {
-					regex.lastIndex++;
-					continue;
-				}
-				const origStart = indexMap[match.index];
-				const origEnd = indexMap[match.index + match[0].length];
-
+			for (const [origStart, origEnd] of merged) {
 				if (origStart !== undefined && origEnd !== undefined && origStart >= lastOrigIdx) {
 					result += part.slice(lastOrigIdx, origStart)
 						+ `<mark class="detail-highlight">${part.slice(origStart, origEnd)}</mark>`;
