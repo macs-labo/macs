@@ -304,55 +304,144 @@ if (typeof FilterHistoryHelper === 'undefined') {
 }
 
 /**
- * 検索語が「数値 + 単位」の場合、範囲表記（例: 1,000倍-2,000倍, 2～3kg）にマッチする判定器を返す
- * 該当しない検索語の場合は null を返す
- * @param {string} term 半角化済みの検索語 (例: "1500倍", "2.5kg")
- * @returns {{ test: (targetText: string) => boolean, highlightRegex: RegExp } | null}
+ * 検索語が「数値 + 単位（+ /基準単位）」の場合、範囲表記にマッチする判定器を返す
+ * 例: "1500倍", "150L/10a", "150ml/株", "7日前" -> "収穫14日前まで"(0～14) 等にヒット
+ * @param {string} term 半角化済みの検索語
  */
 function createUnitRangeMatcher(term) {
-	// 「数値(カンマ・小数点含む) + 単位(1文字以上)」に分解
-	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,|～〜\-ー－−]+)$/);
+	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a", "ml/株", "日前")」に分解
+	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,~～〜\-ー－−|][^\s,~～〜\-ー－−|]*)$/);
 	if (!m) return null;
 
 	const searchVal = parseFloat(m[1].replace(/,/g, ''));
 	if (Number.isNaN(searchVal)) return null;
 
-	// 単位部分を正規化（ひらがな/カタカナ・全半角揺れ吸収）
 	const rawUnit = m[2];
 	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
-	const escapedUnit = normUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-	// strconv 後のチルダ・ハイフン類（~ を含む）をすべて網羅
 	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
+	const perWords = '(?:当たり|当り|あたり)';
+	const notPerPrefix = `(?!\\s*${perWords})`;
 
-	// 範囲パターン正規表現（正規化済みテキストに対して実行）
-	// 例: "1,000倍-2,000倍" / "1000～2000倍" / "2.5kg" / "100～200g/10a"
-	// グループ1: 下限数値, グループ2: 上限数値(省略時は単一値)
-	const rangeRegex = new RegExp(
-		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}`,
-		'g'
-	);
+	if (normUnit === '日前') {
+		// 「〜日前」専用マッチャー
+		// 「収穫まであと N 日」のときに使える薬剤を探すため、targetDays <= searchVal で判定
+		// 1. 範囲 + (まで): 例 "2～7日前まで" -> 下限 min <= searchVal なら期間内に使用可能
+		// 2. 数値 + 日前 + まで: 例 "収穫3日前まで" -> val <= searchVal ならヒット
+		// 3. 数値 + 日前 (まで無し): 例 "収穫7日前" -> val === searchVal でヒット
+		// 4. 前日 + (まで): 例 "収穫前日まで" -> 1 <= searchVal ならヒット
+		const daysRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*日(?:前)?)?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*日(?:前)?(?:\\s*まで)?` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前(\\s*まで)?` +
+			`|(?:収穫)?前日(\\s*まで)?`,
+			'g'
+		);
 
-	return {
-		// テキスト内に範囲内となる数値表記が1つでもあれば true
-		test(normTargetText) {
-			rangeRegex.lastIndex = 0;
+		const findMatches = (normTargetText) => {
+			const hits = [];
+			daysRegex.lastIndex = 0;
 			let match;
-			while ((match = rangeRegex.exec(normTargetText)) !== null) {
+			while ((match = daysRegex.exec(normTargetText)) !== null) {
+				let isHit = false;
 				if (match[1] !== undefined && match[2] !== undefined) {
+					// パターン1: "2～7日前(まで)"
 					const min = parseFloat(match[1].replace(/,/g, ''));
 					const max = parseFloat(match[2].replace(/,/g, ''));
-					if (searchVal >= min && searchVal <= max) return true;
+					isHit = match[0].includes('まで')
+						? min <= searchVal
+						: (searchVal >= min && searchVal <= max);
 				} else if (match[3] !== undefined) {
+					// パターン2 & 3: "3日前まで" -> val <= searchVal / "7日前" -> val === searchVal
 					const val = parseFloat(match[3].replace(/,/g, ''));
-					if (searchVal === val) return true;
+					isHit = match[4] !== undefined ? (val <= searchVal) : (val === searchVal);
+				} else {
+					// パターン4: "(収穫)前日まで" -> 1 <= searchVal / "(収穫)前日" -> 1 === searchVal
+					isHit = match[5] !== undefined ? (1 <= searchVal) : (1 === searchVal);
+				}
+
+				if (isHit) {
+					hits.push([match.index, match.index + match[0].length]);
 				}
 			}
-			return false;
+			return hits;
+		};
+
+		return {
+			test(normTargetText) {
+				return findMatches(normTargetText).length > 0;
+			},
+			findMatches
+		};
+	}
+
+	let rangeRegex;
+
+	if (normUnit.includes('/')) {
+		// 例: "ml/株" -> baseUnit: "ml", denom: "株" / "l/10a" -> baseUnit: "l", denom: "10a"
+		const slashIdx = normUnit.indexOf('/');
+		const baseUnit = escapeRe(normUnit.slice(0, slashIdx));
+		const rawDenom = normUnit.slice(slashIdx + 1);
+		if (!baseUnit || !rawDenom) return null;
+
+		const denomPattern = /^\d/.test(rawDenom)
+			? escapeRe(rawDenom)
+			: `(?:1\\s*)?${escapeRe(rawDenom)}`;
+
+		// パターンA: 後置型 (例: "100～200mL/株", "150mL/株")
+		const suffixPart =
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit}(?:\\/${denomPattern})?${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}`;
+
+		// パターンB: 前置型 (例: "1株当たり100～200mL", "1株あたり150mL")
+		const prefixPart =
+			`${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}` +
+			`|${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}`;
+
+		rangeRegex = new RegExp(`(?:${suffixPart}|${prefixPart})`, 'g');
+	} else {
+		// "/" なし通常単位 (例: "1500倍", "150ml", "150L")
+		const escapedUnit = escapeRe(normUnit);
+		const per10aSuffix = '(?:\\/10a)?';
+
+		rangeRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit}${per10aSuffix}${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}`,
+			'g'
+		);
+	}
+
+	const findMatches = (normTargetText) => {
+		const hits = [];
+		rangeRegex.lastIndex = 0;
+		let match;
+		while ((match = rangeRegex.exec(normTargetText)) !== null) {
+			const minStr = match[1] ?? match[4];
+			const maxStr = match[2] ?? match[5];
+			const singleStr = match[3] ?? match[6];
+
+			let isHit = false;
+			if (minStr !== undefined && maxStr !== undefined) {
+				const min = parseFloat(minStr.replace(/,/g, ''));
+				const max = parseFloat(maxStr.replace(/,/g, ''));
+				isHit = searchVal >= min && searchVal <= max;
+			} else if (singleStr !== undefined) {
+				const val = parseFloat(singleStr.replace(/,/g, ''));
+				isHit = searchVal === val;
+			}
+
+			if (isHit) {
+				hits.push([match.index, match.index + match[0].length]);
+			}
+		}
+		return hits;
+	};
+
+	return {
+		test(normTargetText) {
+			return findMatches(normTargetText).length > 0;
 		},
-		// ハイライト用：マッチした箇所のうち、実際に範囲内である文字列だけを判定するための正規表現
-		rangeRegex,
-		searchVal
+		findMatches
 	};
 }
 
