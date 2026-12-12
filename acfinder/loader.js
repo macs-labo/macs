@@ -305,11 +305,11 @@ if (typeof FilterHistoryHelper === 'undefined') {
 
 /**
  * 検索語が「数値 + 単位（+ /基準単位）」の場合、範囲表記にマッチする判定器を返す
- * 例: "1500倍", "150L/10a", "150ml/株" -> "100～200L/10a", "1株当たり100～200mL" 等にヒット
+ * 例: "1500倍", "150L/10a", "150ml/株", "7日前", "1日前"
  * @param {string} term 半角化済みの検索語
  */
 function createUnitRangeMatcher(term) {
-	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a", "ml/株")」に分解
+	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a", "ml/株", "日前")」に分解
 	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,~～〜\-ー－−|][^\s,~～〜\-ー－−|]*)$/);
 	if (!m) return null;
 
@@ -325,34 +325,49 @@ function createUnitRangeMatcher(term) {
 	const notPerPrefix = `(?!\\s*${perWords})`;
 
 	let rangeRegex;
+	let zenjitsuRegex = null;
 
-	if (normUnit.includes('/')) {
+	if (normUnit === '日前') {
+		// 「〜日前」専用パターン
+		// 例: "収穫2～7日前まで", "2日前～7日前", "収穫7日前", "2～7日"
+		const unitPart = '日(?:前)?';
+		rangeRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${unitPart})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${unitPart}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前`,
+			'g'
+		);
+
+		// 「前日」を 1日前 として扱う（例: "収穫前日まで"）
+		// ※ 収穫7日前まで使いたい農薬を探す場合（7日前 >= 1日前）もヒットさせたい場合は searchVal >= 1 にする
+		// ※ 厳密に 1日前 のときだけ「前日」に当てたい場合は searchVal === 1 に変更してください
+		if (searchVal >= 1) {
+			zenjitsuRegex = /(?<![一-龠ぁ-んァ-ヶa-zA-Z0-9])前日/g;
+		}
+	} else if (normUnit.includes('/')) {
 		// 例: "ml/株" -> baseUnit: "ml", denom: "株" / "l/10a" -> baseUnit: "l", denom: "10a"
 		const slashIdx = normUnit.indexOf('/');
 		const baseUnit = escapeRe(normUnit.slice(0, slashIdx));
 		const rawDenom = normUnit.slice(slashIdx + 1);
 		if (!baseUnit || !rawDenom) return null;
 
-		// 基準単位のマッチパターン（"10a" のように数字始まりならそのまま、"株" なら "1株" や "株" を許容）
 		const denomPattern = /^\d/.test(rawDenom)
 			? escapeRe(rawDenom)
 			: `(?:1\\s*)?${escapeRe(rawDenom)}`;
 
-		// パターンA: 後置型 (例: "100～200mL/株", "100mL/株～200mL/株", "150mL/株")
+		// パターンA: 後置型 (例: "100～200mL/株", "150mL/株")
 		const suffixPart =
 			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit}(?:\\/${denomPattern})?${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}` +
 			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}`;
 
-		// パターンB: 前置型 (例: "1株当たり100～200mL", "1株あたり150mL", "10a当たり100～200L")
+		// パターンB: 前置型 (例: "1株当たり100～200mL", "1株あたり150mL")
 		const prefixPart =
 			`${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}` +
 			`|${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}`;
 
 		rangeRegex = new RegExp(`(?:${suffixPart}|${prefixPart})`, 'g');
 	} else {
-		// "/" なし検索語 (例: "1500倍", "150ml", "150L")
+		// "/" なし通常単位 (例: "1500倍", "150ml", "150L")
 		const escapedUnit = escapeRe(normUnit);
-		// 対象側に "/10a" が付いている場合も許容
 		const per10aSuffix = '(?:\\/10a)?';
 
 		rangeRegex = new RegExp(
@@ -362,30 +377,48 @@ function createUnitRangeMatcher(term) {
 		);
 	}
 
+	// 正規化済みテキスト内の一致区間 [normStart, normEnd] をすべて返す共通処理
+	const findMatches = (normTargetText) => {
+		const hits = [];
+
+		rangeRegex.lastIndex = 0;
+		let match;
+		while ((match = rangeRegex.exec(normTargetText)) !== null) {
+			const minStr = match[1] ?? match[4];
+			const maxStr = match[2] ?? match[5];
+			const singleStr = match[3] ?? match[6];
+
+			let isHit = false;
+			if (minStr !== undefined && maxStr !== undefined) {
+				const min = parseFloat(minStr.replace(/,/g, ''));
+				const max = parseFloat(maxStr.replace(/,/g, ''));
+				isHit = searchVal >= min && searchVal <= max;
+			} else if (singleStr !== undefined) {
+				const val = parseFloat(singleStr.replace(/,/g, ''));
+				isHit = searchVal === val;
+			}
+
+			if (isHit) {
+				hits.push([match.index, match.index + match[0].length]);
+			}
+		}
+
+		if (zenjitsuRegex) {
+			zenjitsuRegex.lastIndex = 0;
+			let zMatch;
+			while ((zMatch = zenjitsuRegex.exec(normTargetText)) !== null) {
+				hits.push([zMatch.index, zMatch.index + zMatch[0].length]);
+			}
+		}
+
+		return hits;
+	};
+
 	return {
 		test(normTargetText) {
-			rangeRegex.lastIndex = 0;
-			let match;
-			while ((match = rangeRegex.exec(normTargetText)) !== null) {
-				// グループ1,2 (後置範囲) または グループ4,5 (前置範囲)
-				const minStr = match[1] ?? match[4];
-				const maxStr = match[2] ?? match[5];
-				// グループ3 (後置単一) または グループ6 (前置単一)
-				const singleStr = match[3] ?? match[6];
-
-				if (minStr !== undefined && maxStr !== undefined) {
-					const min = parseFloat(minStr.replace(/,/g, ''));
-					const max = parseFloat(maxStr.replace(/,/g, ''));
-					if (searchVal >= min && searchVal <= max) return true;
-				} else if (singleStr !== undefined) {
-					const val = parseFloat(singleStr.replace(/,/g, ''));
-					if (searchVal === val) return true;
-				}
-			}
-			return false;
+			return findMatches(normTargetText).length > 0;
 		},
-		rangeRegex,
-		searchVal
+		findMatches
 	};
 }
 

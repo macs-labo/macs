@@ -601,27 +601,10 @@ class ChemDetailManager {
 				}
 			}
 
-			// 2. 数値範囲のマッチ区間（範囲内に収まっている箇所のみ）
+			// 2. 数値範囲のマッチ区間（範囲内に収まっている箇所・前日など）
 			for (const rm of rangeMatchers) {
-				rm.rangeRegex.lastIndex = 0;
-				let match;
-				while ((match = rm.rangeRegex.exec(normPart)) !== null) {
-					const minStr = match[1] ?? match[4];
-					const maxStr = match[2] ?? match[5];
-					const singleStr = match[3] ?? match[6];
-
-					let isHit = false;
-					if (minStr !== undefined && maxStr !== undefined) {
-						const min = parseFloat(minStr.replace(/,/g, ''));
-						const max = parseFloat(maxStr.replace(/,/g, ''));
-						isHit = rm.searchVal >= min && rm.searchVal <= max;
-					} else if (singleStr !== undefined) {
-						const val = parseFloat(singleStr.replace(/,/g, ''));
-						isHit = rm.searchVal === val;
-					}
-					if (isHit) {
-						spans.push([indexMap[match.index], indexMap[match.index + match[0].length]]);
-					}
+				for (const [normStart, normEnd] of rm.findMatches(normPart)) {
+					spans.push([indexMap[normStart], indexMap[normEnd]]);
 				}
 			}
 
