@@ -606,13 +606,17 @@ class ChemDetailManager {
 				rm.rangeRegex.lastIndex = 0;
 				let match;
 				while ((match = rm.rangeRegex.exec(normPart)) !== null) {
+					const minStr = match[1] ?? match[4];
+					const maxStr = match[2] ?? match[5];
+					const singleStr = match[3] ?? match[6];
+
 					let isHit = false;
-					if (match[1] !== undefined && match[2] !== undefined) {
-						const min = parseFloat(match[1].replace(/,/g, ''));
-						const max = parseFloat(match[2].replace(/,/g, ''));
+					if (minStr !== undefined && maxStr !== undefined) {
+						const min = parseFloat(minStr.replace(/,/g, ''));
+						const max = parseFloat(maxStr.replace(/,/g, ''));
 						isHit = rm.searchVal >= min && rm.searchVal <= max;
-					} else if (match[3] !== undefined) {
-						const val = parseFloat(match[3].replace(/,/g, ''));
+					} else if (singleStr !== undefined) {
+						const val = parseFloat(singleStr.replace(/,/g, ''));
 						isHit = rm.searchVal === val;
 					}
 					if (isHit) {

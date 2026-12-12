@@ -304,18 +304,12 @@ if (typeof FilterHistoryHelper === 'undefined') {
 }
 
 /**
- * 検索語が「数値 + 単位」の場合、範囲表記（例: 1,000倍-2,000倍, 2～3kg）にマッチする判定器を返す
- * 該当しない検索語の場合は null を返す
- * @param {string} term 半角化済みの検索語 (例: "1500倍", "2.5kg")
- * @returns {{ test: (targetText: string) => boolean, highlightRegex: RegExp } | null}
- */
-/**
- * 検索語が「数値 + 単位」の場合、範囲表記（例: 1,000倍-2,000倍, 100～200L/10a）にマッチする判定器を返す
- * 該当しない検索語の場合は null を返す
- * @param {string} term 半角化済みの検索語 (例: "1500倍", "2.5kg", "150L/10a")
+ * 検索語が「数値 + 単位（+ /基準単位）」の場合、範囲表記にマッチする判定器を返す
+ * 例: "1500倍", "150L/10a", "150ml/株" -> "100～200L/10a", "1株当たり100～200mL" 等にヒット
+ * @param {string} term 半角化済みの検索語
  */
 function createUnitRangeMatcher(term) {
-	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a")」に分解
+	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a", "ml/株")」に分解
 	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,~～〜\-ー－−|][^\s,~～〜\-ー－−|]*)$/);
 	if (!m) return null;
 
@@ -324,35 +318,67 @@ function createUnitRangeMatcher(term) {
 
 	const rawUnit = m[2];
 	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
-	const escapedUnit = normUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-	// 検索語自体に "/10a" が含まれていなければ、対象側の "/10a" 付き表記も許容する
-	const per10aSuffix = normUnit.endsWith('/10a') ? '' : '(?:\\/10a)?';
-
-	// 範囲区切り文字（strconv 後の ~ や各種ハイフン）
 	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
+	const perWords = '(?:当たり|当り|あたり)';
+	const notPerPrefix = `(?!\\s*${perWords})`;
 
-	// 単位の直後に「当たり/当り/あたり」が続く場合は「1株当たり〜」等の基準量なので除外
-	const notPerPrefix = '(?!\\s*(?:当たり|当り|あたり))';
+	let rangeRegex;
 
-	// グループ1: 下限数値, グループ2: 上限数値 / グループ3: 単一数値
-	const rangeRegex = new RegExp(
-		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit}${per10aSuffix}${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}` +
-		`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}`,
-		'g'
-	);
+	if (normUnit.includes('/')) {
+		// 例: "ml/株" -> baseUnit: "ml", denom: "株" / "l/10a" -> baseUnit: "l", denom: "10a"
+		const slashIdx = normUnit.indexOf('/');
+		const baseUnit = escapeRe(normUnit.slice(0, slashIdx));
+		const rawDenom = normUnit.slice(slashIdx + 1);
+		if (!baseUnit || !rawDenom) return null;
+
+		// 基準単位のマッチパターン（"10a" のように数字始まりならそのまま、"株" なら "1株" や "株" を許容）
+		const denomPattern = /^\d/.test(rawDenom)
+			? escapeRe(rawDenom)
+			: `(?:1\\s*)?${escapeRe(rawDenom)}`;
+
+		// パターンA: 後置型 (例: "100～200mL/株", "100mL/株～200mL/株", "150mL/株")
+		const suffixPart =
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit}(?:\\/${denomPattern})?${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}`;
+
+		// パターンB: 前置型 (例: "1株当たり100～200mL", "1株あたり150mL", "10a当たり100～200L")
+		const prefixPart =
+			`${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}` +
+			`|${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}`;
+
+		rangeRegex = new RegExp(`(?:${suffixPart}|${prefixPart})`, 'g');
+	} else {
+		// "/" なし検索語 (例: "1500倍", "150ml", "150L")
+		const escapedUnit = escapeRe(normUnit);
+		// 対象側に "/10a" が付いている場合も許容
+		const per10aSuffix = '(?:\\/10a)?';
+
+		rangeRegex = new RegExp(
+			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit}${per10aSuffix}${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}` +
+			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}${per10aSuffix}${notPerPrefix}`,
+			'g'
+		);
+	}
 
 	return {
 		test(normTargetText) {
 			rangeRegex.lastIndex = 0;
 			let match;
 			while ((match = rangeRegex.exec(normTargetText)) !== null) {
-				if (match[1] !== undefined && match[2] !== undefined) {
-					const min = parseFloat(match[1].replace(/,/g, ''));
-					const max = parseFloat(match[2].replace(/,/g, ''));
+				// グループ1,2 (後置範囲) または グループ4,5 (前置範囲)
+				const minStr = match[1] ?? match[4];
+				const maxStr = match[2] ?? match[5];
+				// グループ3 (後置単一) または グループ6 (前置単一)
+				const singleStr = match[3] ?? match[6];
+
+				if (minStr !== undefined && maxStr !== undefined) {
+					const min = parseFloat(minStr.replace(/,/g, ''));
+					const max = parseFloat(maxStr.replace(/,/g, ''));
 					if (searchVal >= min && searchVal <= max) return true;
-				} else if (match[3] !== undefined) {
-					const val = parseFloat(match[3].replace(/,/g, ''));
+				} else if (singleStr !== undefined) {
+					const val = parseFloat(singleStr.replace(/,/g, ''));
 					if (searchVal === val) return true;
 				}
 			}
