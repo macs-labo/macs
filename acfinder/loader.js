@@ -322,11 +322,14 @@ function createUnitRangeMatcher(term) {
 	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
 	const escapedUnit = normUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+	// strconv 後のチルダ・ハイフン類（~ を含む）をすべて網羅
+	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
+
 	// 範囲パターン正規表現（正規化済みテキストに対して実行）
 	// 例: "1,000倍-2,000倍" / "1000～2000倍" / "2.5kg" / "100～200g/10a"
 	// グループ1: 下限数値, グループ2: 上限数値(省略時は単一値)
 	const rangeRegex = new RegExp(
-		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit})?\\s*[～〜\\-ー－−]\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}`,
+		`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${escapedUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${escapedUnit}`,
 		'g'
 	);
 
