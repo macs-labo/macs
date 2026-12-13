@@ -200,13 +200,14 @@ function findTargetIndex(arr, keyword) {
 	--header-height: 46px;
 	--tab-height: 40px;
 	--step-bar-height: 40px;
-	--touch-bar-width: 25px;
+	--touch-bar-width: 16px;
 	--content-area-margin: 12px;
 	--app-zoom: 1;
 	--bolder:	0 -0.1px 0 currentColor,0.1px -0.1px 0 currentColor,0.1px 0 0 currentColor,0.1px 0.1px 0 currentColor,0 0.1px 0 currentColor,-0.1px 0.1px 0 currentColor,0.1px 0 0 currentColor,-0.1px -0.1px 0 currentColor;
 }
 body {
 	position: relative;
+	isolation: isolate;
 	zoom: var(--app-zoom);
 }
 
@@ -222,7 +223,7 @@ body {
 	align-items: center;
 	width: var(--touch-bar-width);
 	height: calc(100vh / var(--app-zoom, 1));
-	z-index: 10000;
+	z-index: 10;
 	pointer-events: auto; /* クリックに反応させる */
 	/* ズームやタップ時の意図しない挙動を防ぐ */
 	-webkit-tap-highlight-color: transparent;
@@ -234,7 +235,7 @@ body {
 .infinite-tree-node a,
 input, button, select, .icon {
   position: relative; /* z-indexを効かせるため */
-  z-index: 11000;      /* タップエリアより大きくする */
+  z-index: 100;      /* タップエリアより大きくする */
   pointer-events: auto; /* 自身のクリックイベントを優先し、背面への透過を防ぐ */
 }
 
