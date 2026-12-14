@@ -84,229 +84,11 @@ let capturedWasmMemory = null;
 })();
 
 /**
- * フィルター履歴管理ヘルパークラス（PCキーボード上下選択・タッチ選択/削除対応）
- */
-if (typeof FilterHistoryHelper === 'undefined') {
-	window.FilterHistoryHelper = class FilterHistoryHelper {
-		constructor(inputEl, buttonEl, onExecuteCallback, options = {}) {
-			this.input = inputEl;
-			this.button = buttonEl;
-			this.onExecute = onExecuteCallback;
-			this.storageKey = options.storageKey || 'filterHistory';
-			this.maxItems = options.maxItems || 30;
-			this.downward = options.downward !== false;
-			this.selectedIndex = -1;
-			this.listEl = null;
-
-			if (!this.input || !this.button) return;
-			this._initDom();
-			this._setupEvents();
-		}
-
-		_initDom() {
-			this.input.setAttribute('autocomplete', 'off');
-			const form = this.input.closest('form') || this.input.parentElement;
-			if (form) {
-				if (getComputedStyle(form).position === 'static') {
-					form.style.position = 'relative';
-				}
-				this.listEl = document.createElement('ul');
-				this.listEl.className = 'filter-history hidden';
-				if (this.downward) {
-					this.listEl.style.top = '100%';
-					this.listEl.style.bottom = 'auto';
-					this.listEl.style.margin = '2px 0 0 0';
-					this.listEl.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.25)';
-				}
-				form.appendChild(this.listEl);
-			}
-		}
-
-		getHistory() {
-			try {
-				const raw = localStorage.getItem(this.storageKey);
-				const list = raw ? JSON.parse(raw) : [];
-				return Array.isArray(list) ? list : [];
-			} catch (e) {
-				return [];
-			}
-		}
-
-		save(term) {
-			const trimmed = term.trim();
-			if (!trimmed) return;
-			let list = this.getHistory().filter(item => item !== trimmed);
-			list.unshift(trimmed);
-			if (list.length > this.maxItems) {
-				list = list.slice(0, this.maxItems);
-			}
-			try {
-				localStorage.setItem(this.storageKey, JSON.stringify(list));
-			} catch (e) {
-			}
-		}
-
-		remove(term) {
-			const list = this.getHistory().filter(item => item !== term);
-			try {
-				localStorage.setItem(this.storageKey, JSON.stringify(list));
-			} catch (e) {
-			}
-		}
-
-		render(filterKeyword = '') {
-			if (!this.listEl) return;
-			const allHistory = this.getHistory();
-			const kw = filterKeyword.trim().toLowerCase();
-			const filtered = kw
-				? allHistory.filter(item => item.toLowerCase().includes(kw))
-				: allHistory;
-
-			this.selectedIndex = -1;
-			if (filtered.length === 0) {
-				this.listEl.innerHTML = '';
-				this.listEl.classList.add('hidden');
-				return;
-			}
-
-			this.listEl.innerHTML = filtered.map((item, idx) => {
-				const escaped = item
-					.replace(/&/g, '&amp;')
-					.replace(/</g, '&lt;')
-					.replace(/>/g, '&gt;')
-					.replace(/"/g, '&quot;');
-				return `<li data-index="${idx}" data-value="${escaped}">
-					<span class="history-text">${escaped}</span>
-					<span class="history-del" title="履歴から削除">×</span>
-				</li>`;
-			}).join('');
-			this.listEl.classList.remove('hidden');
-		}
-
-		hide() {
-			if (!this.listEl) return;
-			this.listEl.classList.add('hidden');
-			this.selectedIndex = -1;
-		}
-
-		_updateSelection(items) {
-			items.forEach((li, idx) => {
-				const active = idx === this.selectedIndex;
-				li.classList.toggle('active', active);
-				if (active) {
-					li.scrollIntoView({ block: 'nearest' });
-					this.input.value = li.dataset.value;
-					if (this.button && this.button.textContent === '解除') {
-						this.button.textContent = '絞込';
-					}
-				}
-			});
-		}
-
-		_setupEvents() {
-			const defaultBtnText = '絞込';
-
-			this.button.addEventListener('click', () => this.onExecute(true));
-			this.button.addEventListener('mousedown', (e) => {
-				if (document.activeElement === this.input) e.preventDefault();
-			});
-
-			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
-
-			this.input.addEventListener('focus', () => {
-				this.render(this.input.value);
-			});
-			this.input.addEventListener('click', () => {
-				if (this.listEl && this.listEl.classList.contains('hidden')) {
-					this.render(this.input.value);
-				}
-			});
-
-			this.input.addEventListener('input', (e) => {
-				const val = e.target.value;
-				if (val === '') {
-					if (typeof isMobile === 'undefined' || !isMobile) {
-						this.onExecute(false);
-					} else {
-						this.button.textContent = defaultBtnText;
-					}
-					this.render('');
-				} else {
-					if (this.button.textContent === '解除') {
-						this.button.textContent = defaultBtnText;
-					}
-					this.render(val);
-				}
-			});
-
-			this.input.addEventListener('keydown', (e) => {
-				if (!this.listEl) return;
-				const isHidden = this.listEl.classList.contains('hidden');
-				const items = Array.from(this.listEl.querySelectorAll('li'));
-
-				if (e.key === 'ArrowDown') {
-					e.preventDefault();
-					if (isHidden) {
-						this.render(this.input.value);
-						return;
-					}
-					if (items.length > 0) {
-						this.selectedIndex = (this.selectedIndex + 1) % items.length;
-						this._updateSelection(items);
-					}
-				} else if (e.key === 'ArrowUp') {
-					e.preventDefault();
-					if (isHidden) {
-						this.render(this.input.value);
-						return;
-					}
-					if (items.length > 0) {
-						this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
-						this._updateSelection(items);
-					}
-				} else if (e.key === 'Escape') {
-					if (!isHidden) {
-						e.preventDefault();
-						this.hide();
-					}
-				} else if (e.key === 'Enter') {
-					e.preventDefault();
-					this.onExecute(true);
-				}
-			});
-
-			if (this.listEl) {
-				this.listEl.addEventListener('mousedown', (e) => {
-					e.preventDefault();
-					const delBtn = e.target.closest('.history-del');
-					const li = e.target.closest('li');
-					if (!li) return;
-
-					const val = li.dataset.value;
-					if (delBtn) {
-						this.remove(val);
-						this.render(this.input.value);
-					} else {
-						this.input.value = val;
-						if (this.button.textContent === '解除') {
-							this.button.textContent = defaultBtnText;
-						}
-						this.onExecute(true);
-					}
-				});
-			}
-
-			this.input.addEventListener('blur', () => {
-				this.hide();
-			});
-		}
-	};
-}
-
-/**
  * 検索語が「数字のみ / 数値範囲」または「数値 + 単位」の場合にマッチャーを返す（該当しない場合は null）
  * @param {string} term 半角化済みの検索語
- * @param {boolean} matchTargetRange 単位なしの数字検索において、検索対象側の範囲表記（例: "1000～2000"）にもマッチさせるか（デフォルト: false）
+ * @param {boolean} matchTargetRange
+ *   - false（デフォルト）: 単位なしの数字・範囲検索は、列/項目/セルの先頭にある独立数値のみを対象とし、対象側の範囲表記にもマッチしない
+ *   - true: 単位なしの数字・範囲検索でも、文中の数値や対象側の範囲表記（例: "1000～2000"）にマッチさせる
  */
 function createUnitRangeMatcher(term, matchTargetRange = false) {
 	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
@@ -345,11 +127,17 @@ function createUnitRangeMatcher(term, matchTargetRange = false) {
 		if (Number.isNaN(searchMin) || Number.isNaN(searchMax)) return null;
 		if (searchMin > searchMax) [searchMin, searchMax] = [searchMax, searchMin];
 
-		// 対象テキスト内の「数値～数値の範囲」と「独立した単一数値」を検出
-		// ※ 範囲表記を先にマッチさせることで、false のときも範囲の片割れ数値に誤爆しないようにする
+		// 直前境界:
+		// - false（デフォルト）: 文字列先頭(^) または 区切り(\t, |, 改行, タグ直後の >) の直後のみ許可
+		//   （「ダコニール1000」「アミスターフロアブル20」「I:4A」等を除外）
+		// - true: 文中の数値も許可（ただし直前が数字・小数点・スラッシュの場合は除外）
+		const leftBoundary = matchTargetRange
+			? '(?<![\\d./])'
+			: '(?:^|(?<=[\\t|\\r\\n>]))';
+
 		const targetNumRegex = new RegExp(
-			`(?<![\\d./])(${numPat})\\s*${rangeSep}\\s*(${numPat})(?![\\d.])` +
-			`|(?<![\\d./])(${numPat})(?![\\d.])`,
+			`${leftBoundary}(${numPat})\\s*${rangeSep}\\s*(${numPat})(?![\\d.])` +
+			`|${leftBoundary}(${numPat})(?![\\d.])`,
 			'g'
 		);
 
@@ -367,7 +155,7 @@ function createUnitRangeMatcher(term, matchTargetRange = false) {
 						isHit = tMin <= searchMax && tMax >= searchMin;
 					}
 				} else if (match[3] !== undefined) {
-					// 対象側が単一数値（例: "12345", "15000"）の場合
+					// 対象側が単一数値（例: "12345"）の場合
 					const val = parseFloat(match[3].replace(/,/g, ''));
 					isHit = val >= searchMin && val <= searchMax;
 				}
