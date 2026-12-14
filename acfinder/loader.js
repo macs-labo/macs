@@ -84,239 +84,235 @@ let capturedWasmMemory = null;
 })();
 
 /**
- * フィルター入力欄の履歴管理・ポップアップ制御ヘルパー
+ * フィルター履歴管理ヘルパークラス（PCキーボード上下選択・タッチ選択/削除対応）
  */
-class FilterHistoryHelper {
-	/**
-	 * @param {HTMLInputElement} inputEl
-	 * @param {HTMLButtonElement} buttonEl
-	 * @param {Function} onExecute (saveHistory: boolean) => void
-	 * @param {Object} options { storageKey: string, maxItems?: number, downward?: boolean }
-	 */
-	constructor(inputEl, buttonEl, onExecute, options = {}) {
-		this.input = inputEl;
-		this.button = buttonEl;
-		this.onExecute = onExecute;
-		this.storageKey = options.storageKey || 'filterHistory';
-		this.maxItems = options.maxItems || 30;
-		this.downward = options.downward !== false; // true: 下展開(Mobile等), false: 上展開(table.jsフッター等)
-		this.selectedIndex = -1;
-		this.isComposing = false;
+if (typeof FilterHistoryHelper === 'undefined') {
+	window.FilterHistoryHelper = class FilterHistoryHelper {
+		constructor(inputEl, buttonEl, onExecuteCallback, options = {}) {
+			this.input = inputEl;
+			this.button = buttonEl;
+			this.onExecute = onExecuteCallback;
+			this.storageKey = options.storageKey || 'filterHistory';
+			this.maxItems = options.maxItems || 30;
+			this.downward = options.downward !== false;
+			this.selectedIndex = -1;
+			this.listEl = null;
 
-		this._initDom();
-		this._bindEvents();
-	}
-
-	_initDom() {
-		const form = this.input.closest('form') || this.input.parentElement;
-		if (!form) return;
-		form.style.position = 'relative';
-
-		// 既存のリストがあれば削除
-		const existing = form.querySelector('.filter-history');
-		if (existing) existing.remove();
-
-		this.listEl = document.createElement('ul');
-		this.listEl.className = `filter-history ${this.downward ? 'downward' : 'upward'} hidden`;
-		form.appendChild(this.listEl);
-	}
-
-	getHistory() {
-		try {
-			const raw = localStorage.getItem(this.storageKey);
-			const arr = raw ? JSON.parse(raw) : [];
-			return Array.isArray(arr) ? arr : [];
-		} catch (e) {
-			return [];
+			if (!this.input || !this.button) return;
+			this._initDom();
+			this._setupEvents();
 		}
-	}
 
-	save(term) {
-		const trimmed = term.trim();
-		if (!trimmed) return;
-		let list = this.getHistory().filter(item => item !== trimmed);
-		list.unshift(trimmed);
-		if (list.length > this.maxItems) list = list.slice(0, this.maxItems);
-		try {
-			localStorage.setItem(this.storageKey, JSON.stringify(list));
-		} catch (e) {
-			// storage制限エラー無視
+		_initDom() {
+			this.input.setAttribute('autocomplete', 'off');
+			const form = this.input.closest('form') || this.input.parentElement;
+			if (form) {
+				if (getComputedStyle(form).position === 'static') {
+					form.style.position = 'relative';
+				}
+				const existing = form.querySelector('.filter-history');
+				if (existing) existing.remove();
+
+				this.listEl = document.createElement('ul');
+				this.listEl.className = 'filter-history hidden';
+				if (this.downward) {
+					this.listEl.style.top = '100%';
+					this.listEl.style.bottom = 'auto';
+					this.listEl.style.margin = '2px 0 0 0';
+					this.listEl.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.25)';
+				}
+				form.appendChild(this.listEl);
+			}
 		}
-	}
 
-	remove(term) {
-		const list = this.getHistory().filter(item => item !== term);
-		try {
-			localStorage.setItem(this.storageKey, JSON.stringify(list));
-		} catch (e) {}
-	}
+		getHistory() {
+			try {
+				const raw = localStorage.getItem(this.storageKey);
+				const list = raw ? JSON.parse(raw) : [];
+				return Array.isArray(list) ? list : [];
+			} catch (e) {
+				return [];
+			}
+		}
 
-	render(filterKeyword = '') {
-		if (!this.listEl) return;
-		const allHistory = this.getHistory();
-		const kw = filterKeyword.trim().toLowerCase();
-		const filtered = kw
-			? allHistory.filter(item => item.toLowerCase().includes(kw))
-			: allHistory;
+		save(term) {
+			const trimmed = term.trim();
+			if (!trimmed) return;
+			let list = this.getHistory().filter(item => item !== trimmed);
+			list.unshift(trimmed);
+			if (list.length > this.maxItems) {
+				list = list.slice(0, this.maxItems);
+			}
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
 
-		this.selectedIndex = -1;
-		if (filtered.length === 0) {
-			this.listEl.innerHTML = '';
+		remove(term) {
+			const list = this.getHistory().filter(item => item !== term);
+			try {
+				localStorage.setItem(this.storageKey, JSON.stringify(list));
+			} catch (e) {
+			}
+		}
+
+		render(filterKeyword = '') {
+			if (!this.listEl) return;
+			const allHistory = this.getHistory();
+			const kw = filterKeyword.trim().toLowerCase();
+			const filtered = kw
+				? allHistory.filter(item => item.toLowerCase().includes(kw))
+				: allHistory;
+
+			this.selectedIndex = -1;
+			if (filtered.length === 0) {
+				this.listEl.innerHTML = '';
+				this.listEl.classList.add('hidden');
+				return;
+			}
+
+			this.listEl.innerHTML = filtered.map((item, idx) => {
+				const escaped = item
+					.replace(/&/g, '&amp;')
+					.replace(/</g, '&lt;')
+					.replace(/>/g, '&gt;')
+					.replace(/"/g, '&quot;');
+				return `<li data-index="${idx}" data-value="${escaped}">
+					<span class="history-text">${escaped}</span>
+					<span class="history-del" title="履歴から削除">×</span>
+				</li>`;
+			}).join('');
+			this.listEl.classList.remove('hidden');
+		}
+
+		hide() {
+			if (!this.listEl) return;
 			this.listEl.classList.add('hidden');
-			return;
+			this.selectedIndex = -1;
 		}
 
-		this.listEl.innerHTML = filtered.map((item, idx) => {
-			const escaped = item
-				.replace(/&/g, '&amp;')
-				.replace(/</g, '&lt;')
-				.replace(/>/g, '&gt;')
-				.replace(/"/g, '&quot;');
-			return `<li data-index="${idx}" data-value="${escaped}">
-				<span class="history-text">${escaped}</span>
-				<span class="history-del" title="履歴から削除">×</span>
-			</li>`;
-		}).join('');
-		this.listEl.classList.remove('hidden');
-	}
-
-	hide() {
-		if (!this.listEl) return;
-		this.listEl.classList.add('hidden');
-		this.selectedIndex = -1;
-	}
-
-	_updateSelection(items) {
-		items.forEach((li, idx) => {
-			const active = idx === this.selectedIndex;
-			li.classList.toggle('active', active);
-			if (active) {
-				li.scrollIntoView({ block: 'nearest' });
-				this.input.value = li.dataset.value;
-				if (this.button && this.button.textContent === '解除') {
-					this.button.textContent = '絞込';
+		_updateSelection(items) {
+			items.forEach((li, idx) => {
+				const active = idx === this.selectedIndex;
+				li.classList.toggle('active', active);
+				if (active) {
+					li.scrollIntoView({ block: 'nearest' });
+					this.input.value = li.dataset.value;
+					if (this.button && this.button.textContent === '解除') {
+						this.button.textContent = '絞込';
+					}
 				}
-			}
-		});
-	}
-
-	_bindEvents() {
-		// 1. フォーカス時は入力文字があっても「全履歴」をポップアップ表示
-		this.input.addEventListener('focus', () => {
-			this.render('');
-		});
-
-		// フォーカス中に閉じたあと再度タップ・クリックした時も全履歴を表示
-		this.input.addEventListener('click', () => {
-			if (this.listEl && this.listEl.classList.contains('hidden')) {
-				this.render('');
-			}
-		});
-
-		// IME変換管理
-		this.input.addEventListener('compositionstart', () => {
-			this.isComposing = true;
-		});
-		this.input.addEventListener('compositionend', () => {
-			this.isComposing = false;
-			this._onInput();
-		});
-
-		// 2. 文字入力継続時はインクリメンタルサーチ、空になったら絞り込みを即時解除
-		this.input.addEventListener('input', () => {
-			if (this.isComposing) return;
-			this._onInput();
-		});
-
-		// 3. キーボード操作 (上下キー・Enter・Escape)
-		this.input.addEventListener('keydown', (e) => {
-			if (this.isComposing) return;
-			const isOpen = this.listEl && !this.listEl.classList.contains('hidden');
-			const items = isOpen ? Array.from(this.listEl.querySelectorAll('li')) : [];
-
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-				if (!isOpen) {
-					this.render(this.input.value);
-					return;
-				}
-				if (items.length === 0) return;
-				e.preventDefault();
-				if (e.key === 'ArrowDown') {
-					this.selectedIndex = (this.selectedIndex + 1) % items.length;
-				} else {
-					this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
-				}
-				this._updateSelection(items);
-			} else if (e.key === 'Enter') {
-				e.preventDefault();
-				if (isOpen && this.selectedIndex >= 0 && items[this.selectedIndex]) {
-					this.input.value = items[this.selectedIndex].dataset.value;
-					if (this.button) this.button.textContent = '絞込';
-				}
-				this.hide();
-				if (this.onExecute) this.onExecute(true);
-			} else if (e.key === 'Escape') {
-				if (isOpen) {
-					e.preventDefault();
-					this.hide();
-				}
-			}
-		});
-
-		// 4. 履歴リストのタップ・クリック選択 / 削除
-		if (this.listEl) {
-			// blur より先に反応させるため pointerdown / mousedown を使用
-			this.listEl.addEventListener('pointerdown', (e) => {
-				const delBtn = e.target.closest('.history-del');
-				const li = e.target.closest('li');
-				if (!li) return;
-
-				e.preventDefault(); // input の blur を防いでフォーカスを維持
-
-				if (delBtn) {
-					this.remove(li.dataset.value);
-					// 削除後は現在の状態に合わせて再描画
-					this.render(this.input.value);
-					return;
-				}
-
-				// 履歴から選択したときは value にセットして即実行
-				this.input.value = li.dataset.value;
-				if (this.button) this.button.textContent = '絞込';
-				this.hide();
-				if (this.onExecute) this.onExecute(true);
 			});
 		}
 
-		// 5. フォーカスアウト時にポップアップを閉じる
-		this.input.addEventListener('blur', () => {
-			setTimeout(() => this.hide(), 150);
-		});
+		_setupEvents() {
+			const defaultBtnText = '絞込';
 
-		// 6. 絞込 / 解除ボタン押下
-		if (this.button) {
 			this.button.addEventListener('click', () => {
 				this.hide();
-				if (this.onExecute) this.onExecute(true);
+				this.onExecute(true);
+			});
+			this.button.addEventListener('mousedown', (e) => {
+				if (document.activeElement === this.input) e.preventDefault();
+			});
+
+			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
+
+			// フォーカス・クリック時は入力文字があっても全履歴を表示
+			this.input.addEventListener('focus', () => {
+				this.render('');
+			});
+			this.input.addEventListener('click', () => {
+				if (this.listEl && this.listEl.classList.contains('hidden')) {
+					this.render('');
+				}
+			});
+
+			// 文字入力時はインクリメンタルサーチ、空になったら絞り込みを自動解除
+			this.input.addEventListener('input', (e) => {
+				const val = e.target.value;
+				if (this.button.textContent === '解除') {
+					this.button.textContent = defaultBtnText;
+				}
+				if (val === '') {
+					this.onExecute(false);
+					this.render('');
+				} else {
+					this.render(val);
+				}
+			});
+
+			this.input.addEventListener('keydown', (e) => {
+				if (!this.listEl) return;
+				const isHidden = this.listEl.classList.contains('hidden');
+				const items = Array.from(this.listEl.querySelectorAll('li'));
+
+				if (e.key === 'ArrowDown') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex + 1) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'ArrowUp') {
+					e.preventDefault();
+					if (isHidden) {
+						this.render(this.input.value);
+						return;
+					}
+					if (items.length > 0) {
+						this.selectedIndex = (this.selectedIndex - 1 + items.length) % items.length;
+						this._updateSelection(items);
+					}
+				} else if (e.key === 'Escape') {
+					if (!isHidden) {
+						e.preventDefault();
+						this.hide();
+					}
+				} else if (e.key === 'Enter') {
+					e.preventDefault();
+					if (!isHidden && this.selectedIndex >= 0 && items[this.selectedIndex]) {
+						this.input.value = items[this.selectedIndex].dataset.value;
+						if (this.button.textContent === '解除') {
+							this.button.textContent = defaultBtnText;
+						}
+					}
+					this.hide();
+					this.onExecute(true);
+				}
+			});
+
+			if (this.listEl) {
+				this.listEl.addEventListener('mousedown', (e) => {
+					e.preventDefault();
+					const delBtn = e.target.closest('.history-del');
+					const li = e.target.closest('li');
+					if (!li) return;
+
+					const val = li.dataset.value;
+					if (delBtn) {
+						this.remove(val);
+						this.render(this.input.value);
+					} else {
+						this.input.value = val;
+						if (this.button.textContent === '解除') {
+							this.button.textContent = defaultBtnText;
+						}
+						this.hide();
+						this.onExecute(true);
+					}
+				});
+			}
+
+			this.input.addEventListener('blur', () => {
+				this.hide();
 			});
 		}
-	}
-
-	_onInput() {
-		const val = this.input.value;
-		if (this.button) {
-			this.button.textContent = '絞込';
-		}
-
-		if (val === '') {
-			// 空になったら絞り込みを即時解除して全件表示に戻す
-			this.render('');
-			if (this.onExecute) this.onExecute(false);
-		} else {
-			// 文字入力を継続した場合は履歴のインクリメンタルサーチ
-			this.render(val);
-		}
-	}
+	};
 }
 
 /**
