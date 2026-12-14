@@ -110,6 +110,9 @@ if (typeof FilterHistoryHelper === 'undefined') {
 				if (getComputedStyle(form).position === 'static') {
 					form.style.position = 'relative';
 				}
+				const existing = form.querySelector('.filter-history');
+				if (existing) existing.remove();
+
 				this.listEl = document.createElement('ul');
 				this.listEl.className = 'filter-history hidden';
 				if (this.downward) {
@@ -206,35 +209,36 @@ if (typeof FilterHistoryHelper === 'undefined') {
 		_setupEvents() {
 			const defaultBtnText = '絞込';
 
-			this.button.addEventListener('click', () => this.onExecute(true));
+			this.button.addEventListener('click', () => {
+				this.hide();
+				this.onExecute(true);
+			});
 			this.button.addEventListener('mousedown', (e) => {
 				if (document.activeElement === this.input) e.preventDefault();
 			});
 
 			this.input.addEventListener('change', (e) => this.onExecute(e.isTrusted));
 
+			// フォーカス・クリック時は入力文字があっても全履歴を表示
 			this.input.addEventListener('focus', () => {
-				this.render(this.input.value);
+				this.render('');
 			});
 			this.input.addEventListener('click', () => {
 				if (this.listEl && this.listEl.classList.contains('hidden')) {
-					this.render(this.input.value);
+					this.render('');
 				}
 			});
 
+			// 文字入力時はインクリメンタルサーチ、空になったら絞り込みを自動解除
 			this.input.addEventListener('input', (e) => {
 				const val = e.target.value;
+				if (this.button.textContent === '解除') {
+					this.button.textContent = defaultBtnText;
+				}
 				if (val === '') {
-					if (typeof isMobile === 'undefined' || !isMobile) {
-						this.onExecute(false);
-					} else {
-						this.button.textContent = defaultBtnText;
-					}
+					this.onExecute(false);
 					this.render('');
 				} else {
-					if (this.button.textContent === '解除') {
-						this.button.textContent = defaultBtnText;
-					}
 					this.render(val);
 				}
 			});
@@ -271,6 +275,13 @@ if (typeof FilterHistoryHelper === 'undefined') {
 					}
 				} else if (e.key === 'Enter') {
 					e.preventDefault();
+					if (!isHidden && this.selectedIndex >= 0 && items[this.selectedIndex]) {
+						this.input.value = items[this.selectedIndex].dataset.value;
+						if (this.button.textContent === '解除') {
+							this.button.textContent = defaultBtnText;
+						}
+					}
+					this.hide();
 					this.onExecute(true);
 				}
 			});
@@ -291,6 +302,7 @@ if (typeof FilterHistoryHelper === 'undefined') {
 						if (this.button.textContent === '解除') {
 							this.button.textContent = defaultBtnText;
 						}
+						this.hide();
 						this.onExecute(true);
 					}
 				});
@@ -304,12 +316,99 @@ if (typeof FilterHistoryHelper === 'undefined') {
 }
 
 /**
- * 検索語が「数値 + 単位（+ /基準単位）」の場合、範囲表記にマッチする判定器を返す
- * 例: "1500倍", "150L/10a", "150ml/株", "7日前" -> "収穫14日前まで"(0～14) 等にヒット
+ * 検索語が「数字のみ / 数値範囲」または「数値 + 単位」の場合にマッチャーを返す（該当しない場合は null）
  * @param {string} term 半角化済みの検索語
+ * @param {boolean} matchTargetRange
+ *   - false（デフォルト）: 単位なしの数字・範囲検索は、列/項目/セルの先頭にある独立数値のみを対象とし、対象側の範囲表記にもマッチしない
+ *   - true: 単位なしの数字・範囲検索でも、文中の数値や対象側の範囲表記（例: "1000～2000"）にマッチさせる
  */
-function createUnitRangeMatcher(term) {
-	// 「先頭の数値 + 単位(途中には数字を含める: 例 "L/10a", "ml/株", "日前")」に分解
+function createUnitRangeMatcher(term, matchTargetRange = false) {
+	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
+	const numPat = '\\d[\\d,]*(?:\\.\\d+)?';
+
+	// ------------------------------------------------------------
+	// パターンA: 数字のみ（例: "12345"）または 数値範囲指定（例: "10000-20000", "-10000", "20000-"）
+	// ------------------------------------------------------------
+	const pureNumOrRangeRegex = new RegExp(
+		`^(?:(${numPat})|(${numPat})\\s*${rangeSep}\\s*(${numPat})|${rangeSep}\\s*(${numPat})|(${numPat})\\s*${rangeSep})$`
+	);
+	const pureMatch = term.match(pureNumOrRangeRegex);
+
+	if (pureMatch) {
+		let searchMin, searchMax;
+		if (pureMatch[1] !== undefined) {
+			// 数字のみ: 完全一致
+			const val = parseFloat(pureMatch[1].replace(/,/g, ''));
+			if (Number.isNaN(val)) return null;
+			searchMin = val;
+			searchMax = val;
+		} else if (pureMatch[2] !== undefined && pureMatch[3] !== undefined) {
+			// "10000-20000"
+			searchMin = parseFloat(pureMatch[2].replace(/,/g, ''));
+			searchMax = parseFloat(pureMatch[3].replace(/,/g, ''));
+		} else if (pureMatch[4] !== undefined) {
+			// "-10000" (上限のみ指定)
+			searchMin = 0;
+			searchMax = parseFloat(pureMatch[4].replace(/,/g, ''));
+		} else if (pureMatch[5] !== undefined) {
+			// "20000-" (下限のみ指定)
+			searchMin = parseFloat(pureMatch[5].replace(/,/g, ''));
+			searchMax = Number.POSITIVE_INFINITY;
+		}
+
+		if (Number.isNaN(searchMin) || Number.isNaN(searchMax)) return null;
+		if (searchMin > searchMax) [searchMin, searchMax] = [searchMax, searchMin];
+
+		// 直前境界:
+		// - false（デフォルト）: 文字列先頭(^) または 区切り(\t, |, 改行, タグ直後の >) の直後のみ許可
+		//   （「ダコニール1000」「アミスターフロアブル20」「I:4A」等を除外）
+		// - true: 文中の数値も許可（ただし直前が数字・小数点・スラッシュの場合は除外）
+		const leftBoundary = matchTargetRange
+			? '(?<![\\d./])'
+			: '(?:^|(?<=[\\t|\\r\\n>]))';
+
+		const targetNumRegex = new RegExp(
+			`${leftBoundary}(${numPat})\\s*${rangeSep}\\s*(${numPat})(?![\\d.])` +
+			`|${leftBoundary}(${numPat})(?![\\d.])`,
+			'g'
+		);
+
+		const findMatches = (normTargetText) => {
+			const hits = [];
+			targetNumRegex.lastIndex = 0;
+			let match;
+			while ((match = targetNumRegex.exec(normTargetText)) !== null) {
+				let isHit = false;
+				if (match[1] !== undefined && match[2] !== undefined) {
+					// 対象側が範囲表記（例: "1000～2000"）の場合は matchTargetRange === true のときのみ判定
+					if (matchTargetRange) {
+						const tMin = parseFloat(match[1].replace(/,/g, ''));
+						const tMax = parseFloat(match[2].replace(/,/g, ''));
+						isHit = tMin <= searchMax && tMax >= searchMin;
+					}
+				} else if (match[3] !== undefined) {
+					// 対象側が単一数値（例: "12345"）の場合
+					const val = parseFloat(match[3].replace(/,/g, ''));
+					isHit = val >= searchMin && val <= searchMax;
+				}
+				if (isHit) {
+					hits.push([match.index, match.index + match[0].length]);
+				}
+			}
+			return hits;
+		};
+
+		return {
+			test(normTargetText) {
+				return findMatches(normTargetText).length > 0;
+			},
+			findMatches
+		};
+	}
+
+	// ------------------------------------------------------------
+	// パターンB: 数値 + 単位（例: "1500倍", "150L/10a", "150ml/株", "7日前"）
+	// ------------------------------------------------------------
 	const m = term.match(/^(\d[\d,]*(?:\.\d+)?)([^\d\s.,~～〜\-ー－−|][^\s,~～〜\-ー－−|]*)$/);
 	if (!m) return null;
 
@@ -320,17 +419,10 @@ function createUnitRangeMatcher(term) {
 	const normUnit = typeof strconv === 'function' ? strconv(rawUnit) : rawUnit.toLowerCase();
 	const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
 	const perWords = '(?:当たり|当り|あたり)';
 	const notPerPrefix = `(?!\\s*${perWords})`;
 
 	if (normUnit === '日前') {
-		// 「〜日前」専用マッチャー
-		// 「収穫まであと N 日」のときに使える薬剤を探すため、targetDays <= searchVal で判定
-		// 1. 範囲 + (まで): 例 "2～7日前まで" -> 下限 min <= searchVal なら期間内に使用可能
-		// 2. 数値 + 日前 + まで: 例 "収穫3日前まで" -> val <= searchVal ならヒット
-		// 3. 数値 + 日前 (まで無し): 例 "収穫7日前" -> val === searchVal でヒット
-		// 4. 前日 + (まで): 例 "収穫前日まで" -> 1 <= searchVal ならヒット
 		const daysRegex = new RegExp(
 			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*日(?:前)?)?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*日(?:前)?(?:\\s*まで)?` +
 			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*日前(\\s*まで)?` +
@@ -345,18 +437,15 @@ function createUnitRangeMatcher(term) {
 			while ((match = daysRegex.exec(normTargetText)) !== null) {
 				let isHit = false;
 				if (match[1] !== undefined && match[2] !== undefined) {
-					// パターン1: "2～7日前(まで)"
 					const min = parseFloat(match[1].replace(/,/g, ''));
 					const max = parseFloat(match[2].replace(/,/g, ''));
 					isHit = match[0].includes('まで')
 						? min <= searchVal
 						: (searchVal >= min && searchVal <= max);
 				} else if (match[3] !== undefined) {
-					// パターン2 & 3: "3日前まで" -> val <= searchVal / "7日前" -> val === searchVal
 					const val = parseFloat(match[3].replace(/,/g, ''));
 					isHit = match[4] !== undefined ? (val <= searchVal) : (val === searchVal);
 				} else {
-					// パターン4: "(収穫)前日まで" -> 1 <= searchVal / "(収穫)前日" -> 1 === searchVal
 					isHit = match[5] !== undefined ? (1 <= searchVal) : (1 === searchVal);
 				}
 
@@ -378,7 +467,6 @@ function createUnitRangeMatcher(term) {
 	let rangeRegex;
 
 	if (normUnit.includes('/')) {
-		// 例: "ml/株" -> baseUnit: "ml", denom: "株" / "l/10a" -> baseUnit: "l", denom: "10a"
 		const slashIdx = normUnit.indexOf('/');
 		const baseUnit = escapeRe(normUnit.slice(0, slashIdx));
 		const rawDenom = normUnit.slice(slashIdx + 1);
@@ -388,19 +476,16 @@ function createUnitRangeMatcher(term) {
 			? escapeRe(rawDenom)
 			: `(?:1\\s*)?${escapeRe(rawDenom)}`;
 
-		// パターンA: 後置型 (例: "100～200mL/株", "150mL/株")
 		const suffixPart =
 			`(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit}(?:\\/${denomPattern})?${notPerPrefix})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}` +
 			`|(?<![\\d.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}\\/${denomPattern}${notPerPrefix}`;
 
-		// パターンB: 前置型 (例: "1株当たり100～200mL", "1株あたり150mL")
 		const prefixPart =
 			`${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*${baseUnit})?\\s*${rangeSep}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}` +
 			`|${denomPattern}\\s*${perWords}\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${baseUnit}`;
 
 		rangeRegex = new RegExp(`(?:${suffixPart}|${prefixPart})`, 'g');
 	} else {
-		// "/" なし通常単位 (例: "1500倍", "150ml", "150L")
 		const escapedUnit = escapeRe(normUnit);
 		const per10aSuffix = '(?:\\/10a)?';
 
