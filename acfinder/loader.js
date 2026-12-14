@@ -113,11 +113,11 @@ class FilterHistoryHelper {
 		form.style.position = 'relative';
 
 		// 既存のリストがあれば削除
-		const existing = form.querySelector('.filter-history-list');
+		const existing = form.querySelector('.filter-history');
 		if (existing) existing.remove();
 
 		this.listEl = document.createElement('ul');
-		this.listEl.className = `filter-history-list ${this.downward ? 'downward' : 'upward'} hidden`;
+		this.listEl.className = `filter-history ${this.downward ? 'downward' : 'upward'} hidden`;
 		form.appendChild(this.listEl);
 	}
 
