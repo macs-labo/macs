@@ -848,16 +848,16 @@ mark.detail-highlight {
 	appearance: none;
 }
 
-/* 左スライダー (0〜10px) はトラックの左半分に配置 */
+/* トラックの 0〜10px (0%〜50%) に左つまみの中心を合わせる */
 #tb-min {
-	left: 0;
-	width: 50%;
+	left: -11px;
+	width: calc(50% + 22px);
 }
 
-/* 右スライダー (10〜20px) はトラックの右半分に配置 */
+/* トラックの 12〜20px (60%〜100%) に右つまみの中心を合わせる */
 #tb-max {
-	left: 50%;
-	width: 50%;
+	left: calc(60% - 11px);
+	width: calc(40% + 22px);
 }
 
 /* つまみ（丸型＋左右の色分けで見分けやすく） */
@@ -1361,10 +1361,11 @@ function getTouchBarSettings() {
 	try {
 		const saved = JSON.parse(localStorage.getItem('touchBarSettings'));
 		if (saved && typeof saved === 'object') {
+			const rawWidth = settings.width !== undefined ? Number(settings.width) : 20;
 			return {
 				enabled: saved.enabled !== false,
 				offset: Math.max(0, Math.min(10, Number(saved.offset) || 0)),
-				width: Math.max(4, Math.min(20, Number(saved.width) || 20))
+				width: Math.max(2, Math.min(20 - offset, rawWidth))
 			};
 		}
 	} catch (e) {}
@@ -1374,7 +1375,8 @@ function getTouchBarSettings() {
 function applyTouchBarSettings(settings) {
 	const enabled = settings.enabled !== false;
 	const offset = Math.max(0, Math.min(10, Number(settings.offset) || 0));
-	const width = Math.max(4, Math.min(20 - offset, Number(settings.width) || 20));
+	const rawWidth = settings.width !== undefined ? Number(settings.width) : 20;
+	const width = Math.max(2, Math.min(20 - offset, rawWidth));
 	const normalized = { enabled, offset, width };
 
 	document.body.classList.toggle('touch-bar-disabled', !enabled);
@@ -1420,7 +1422,7 @@ function showTouchBarSettings() {
 						<div class="dual-slider-range" id="tb-range-bar"></div>
 						<div class="dual-slider-base" title="基準位置 (10px)"></div>
 						<input type="range" id="tb-min" min="0" max="10" step="2" value="${current.offset}">
-						<input type="range" id="tb-max" min="10" max="20" step="2" value="${endPos}">
+						<input type="range" id="tb-max" min="12" max="20" step="2" value="${Math.max(12, endPos)}">
 					</div>
 					<div class="dual-slider-scale">
 						<span>0px (画面端)</span>
