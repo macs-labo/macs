@@ -1,5 +1,7 @@
-const CACHE_NAME = 'acfinder-assets-v6.52r14'; // バージョンを上げる
+const CACHE_NAME = 'acfinder-assets-v6.60'; // バージョンを上げる
 const ASSETS_TO_CACHE = [
+	'./',
+	'./index.html',
 	'./crop.html',
 	'./pest.html',
 	'./chem.html',
@@ -13,7 +15,6 @@ const ASSETS_TO_CACHE = [
 	'./acisupdate.html',
 	'./proc.html',
 	'./prop.html',
-	'./index.html',
 	'./mob-crop.html',
 	'./mob-pest.html',
 	'./mob-chem.html',
@@ -308,54 +309,53 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 
-	// 2. 自サーバーのファイルはネットワーク優先 ＋ HEAD/GET 両方にタイムアウト設定
+	// 2. 自サーバーのファイルはネットワーク優先（キャッシュ有無でタイムアウトを最適化）
 	event.respondWith(
 		(async () => {
-			// HEAD 用タイムアウト（1秒）
-			const headController = new AbortController();
-			const headTimeoutId = setTimeout(() => headController.abort(), 1000);
+			// クエリパラメータを除いた正規化URL
+			const cleanUrl = url.origin + url.pathname;
+			const isDirRoot = cleanUrl === self.registration.scope;
+			const indexUrl = isDirRoot ? new URL('./index.html', self.registration.scope).href : null;
 
-			// GET 用タイムアウト（3秒：stdsql.zip 等のサイズを考慮して少し長めに設定）
-			const getController = new AbortController();
-			let getTimeoutId;
+			const cachedResponse =
+				(await caches.match(event.request.url, { ignoreSearch: true })) ||
+				(indexUrl ? await caches.match(indexUrl, { ignoreSearch: true }) : null);
+
+			// キャッシュがあるなら Lie-Fi 対策で短め(2000ms)、無いなら初回取得を優先して長め(8000ms)
+			const timeoutMs = cachedResponse ? 2000 : 8000;
+			const controller = new AbortController();
+			const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
 			try {
-				// 1. まず HEAD リクエストでネットワークの疎通と応答速度を確認
-				await fetch(event.request, { 
-					method: 'HEAD', 
-					cache: 'no-cache', 
-					signal: headController.signal 
-				});
-				clearTimeout(headTimeoutId);
-
-				// 2. HEAD が成功したら、GET 用のタイムアウトを開始して実データを取得
-				getTimeoutId = setTimeout(() => getController.abort(), 5000);
-				const networkResponse = await fetch(event.request, { 
-					redirect: 'follow', 
+				const networkResponse = await fetch(event.request, {
+					redirect: 'follow',
 					cache: 'no-cache',
-					signal: getController.signal
+					signal: controller.signal
 				});
-				clearTimeout(getTimeoutId);
+				clearTimeout(timeoutId);
 
 				// 正常なレスポンスのみキャッシュを更新
 				if (networkResponse && networkResponse.ok) {
-					const isStaticAsset = ASSETS_TO_CACHE.some(asset => new URL(asset, self.location.href).href === event.request.url);
+					const isStaticAsset = ASSETS_TO_CACHE.some(
+						asset => new URL(asset, self.location.href).href === cleanUrl
+					);
 					if (isStaticAsset) {
 						const cache = await caches.open(CACHE_NAME);
-						await cache.put(event.request.url, networkResponse.clone());
+						// クエリを除いた正規URLで保存してキャッシュの重複を防ぐ
+						await cache.put(cleanUrl, networkResponse.clone());
+						if (indexUrl) {
+							await cache.put(indexUrl, networkResponse.clone());
+						}
 					}
 				}
 				return networkResponse;
 			} catch (err) {
-				clearTimeout(headTimeoutId);
-				if (getTimeoutId) clearTimeout(getTimeoutId);
+				clearTimeout(timeoutId);
 
-				// 3. タイムアウトまたは通信切断時は SW キャッシュを返す
-				const cachedResponse = await caches.match(event.request.url, { ignoreSearch: true });
+				// タイムアウトまたは通信切断時は SW キャッシュを返す
 				if (cachedResponse) {
 					return cachedResponse;
 				}
-				// キャッシュにも無い場合（例: オフライン時の custom.js など）は明確な 503 レスポンスを返す
 				return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
 			}
 		})()
