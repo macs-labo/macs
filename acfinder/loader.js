@@ -318,16 +318,16 @@ if (typeof FilterHistoryHelper === 'undefined') {
 /**
  * 検索語が「数字のみ / 数値範囲」または「数値 + 単位」の場合にマッチャーを返す（該当しない場合は null）
  * @param {string} term 半角化済みの検索語
- * @param {boolean} matchTargetRange
- *   - false（デフォルト）: 単位なしの数字・範囲検索は、列/項目/セルの先頭にある独立数値のみを対象とし、対象側の範囲表記にもマッチしない
- *   - true: 単位なしの数字・範囲検索でも、文中の数値や対象側の範囲表記（例: "1000～2000"）にマッチさせる
+ * @param {boolean} matchNumForward
+ *   - false（デフォルト）: 単位なしの数字検索は完全一致、範囲検索（1000-2000, -1000, 1000-）は文中の数値や範囲表記にもマッチ
+ *   - true（ChemListManager用）: 単位なしの数字・範囲検索では、先頭/区切り直後の独立した単一数値のみを対象にする
  */
-function createUnitRangeMatcher(term, matchTargetRange = false) {
+function createUnitRangeMatcher(term, matchNumForward = false) {
 	const rangeSep = '[~～〜\\-ー－−‐‑‒–—―]';
 	const numPat = '\\d[\\d,]*(?:\\.\\d+)?';
 
 	// ------------------------------------------------------------
-	// パターンA: 数字のみ（例: "12345"）または 数値範囲指定（例: "10000-20000", "-10000", "20000-"）
+	// パターンA: 数字のみ（例: "1000"）または 数値範囲指定（例: "1000-2000", "-1000", "1000-"）
 	// ------------------------------------------------------------
 	const pureNumOrRangeRegex = new RegExp(
 		`^(?:(${numPat})|(${numPat})\\s*${rangeSep}\\s*(${numPat})|${rangeSep}\\s*(${numPat})|(${numPat})\\s*${rangeSep})$`
@@ -335,23 +335,29 @@ function createUnitRangeMatcher(term, matchTargetRange = false) {
 	const pureMatch = term.match(pureNumOrRangeRegex);
 
 	if (pureMatch) {
+		let mode; // 'exact' | 'both' | 'maxOnly' | 'minOnly'
 		let searchMin, searchMax;
+
 		if (pureMatch[1] !== undefined) {
-			// 数字のみ: 完全一致
+			// 数字のみ（例: "1000"） -> 常に完全一致のみ
 			const val = parseFloat(pureMatch[1].replace(/,/g, ''));
 			if (Number.isNaN(val)) return null;
+			mode = 'exact';
 			searchMin = val;
 			searchMax = val;
 		} else if (pureMatch[2] !== undefined && pureMatch[3] !== undefined) {
-			// "10000-20000"
+			// 両側範囲指定（例: "1000-2000"）
+			mode = 'both';
 			searchMin = parseFloat(pureMatch[2].replace(/,/g, ''));
 			searchMax = parseFloat(pureMatch[3].replace(/,/g, ''));
 		} else if (pureMatch[4] !== undefined) {
-			// "-10000" (上限のみ指定)
+			// 上限のみ指定（例: "-1000"）
+			mode = 'maxOnly';
 			searchMin = 0;
 			searchMax = parseFloat(pureMatch[4].replace(/,/g, ''));
 		} else if (pureMatch[5] !== undefined) {
-			// "20000-" (下限のみ指定)
+			// 下限のみ指定（例: "1000-"）
+			mode = 'minOnly';
 			searchMin = parseFloat(pureMatch[5].replace(/,/g, ''));
 			searchMax = Number.POSITIVE_INFINITY;
 		}
@@ -359,19 +365,19 @@ function createUnitRangeMatcher(term, matchTargetRange = false) {
 		if (Number.isNaN(searchMin) || Number.isNaN(searchMax)) return null;
 		if (searchMin > searchMax) [searchMin, searchMax] = [searchMax, searchMin];
 
-		// 直前境界:
-		// - false（デフォルト）: 文字列先頭(^) または 区切り(\t, |, 改行, タグ直後の >) の直後のみ許可
-		//   （「ダコニール1000」「アミスターフロアブル20」「I:4A」等を除外）
-		// - true: 文中の数値も許可（ただし直前が数字・小数点・スラッシュの場合は除外）
-		const leftBoundary = matchTargetRange
-			? '(?<![\\d./])'
-			: '(?:^|(?<=[\\t|\\r\\n>]))';
+		const leftBoundary = matchNumForward
+			? '(?:^|(?<=[\\t|\\r\\n>]))'
+			: '(?<![\\d./])';
 
-		const targetNumRegex = new RegExp(
-			`${leftBoundary}(${numPat})\\s*${rangeSep}\\s*(${numPat})(?![\\d.])` +
-			`|${leftBoundary}(${numPat})(?![\\d.])`,
-			'g'
-		);
+		// 範囲表記（例: "1000～2000"）は「検索語も範囲指定（mode !== 'exact'）かつ !matchNumForward」のときだけ範囲として扱う
+		// 単一数値検索（mode === 'exact'）のときは単一数値パターンだけを使い、対象側の各数値と完全一致させる
+		const targetNumRegex = (mode !== 'exact' && !matchNumForward)
+			? new RegExp(
+				`${leftBoundary}(${numPat})(?:[^\\d\\s.,~～〜\\-ー－−‐‑‒–—―|<>\\t\\r\\n]*)\\s*${rangeSep}\\s*(${numPat})(?![\\d.])` +
+				`|${leftBoundary}(${numPat})(?![\\d.])`,
+				'g'
+			)
+			: new RegExp(`${leftBoundary}(${numPat})(?![\\d.])`, 'g');
 
 		const findMatches = (normTargetText) => {
 			const hits = [];
@@ -379,17 +385,24 @@ function createUnitRangeMatcher(term, matchTargetRange = false) {
 			let match;
 			while ((match = targetNumRegex.exec(normTargetText)) !== null) {
 				let isHit = false;
-				if (match[1] !== undefined && match[2] !== undefined) {
-					// 対象側が範囲表記（例: "1000～2000"）の場合は matchTargetRange === true のときのみ判定
-					if (matchTargetRange) {
-						const tMin = parseFloat(match[1].replace(/,/g, ''));
-						const tMax = parseFloat(match[2].replace(/,/g, ''));
+				if (mode !== 'exact' && !matchNumForward && match[1] !== undefined && match[2] !== undefined) {
+					// 検索語・対象ともに範囲表記の場合
+					const tMin = parseFloat(match[1].replace(/,/g, ''));
+					const tMax = parseFloat(match[2].replace(/,/g, ''));
+					if (mode === 'maxOnly') {
+						isHit = tMax <= searchMax;
+					} else if (mode === 'minOnly') {
+						isHit = tMin >= searchMin;
+					} else {
 						isHit = tMin <= searchMax && tMax >= searchMin;
 					}
-				} else if (match[3] !== undefined) {
-					// 対象側が単一数値（例: "12345"）の場合
-					const val = parseFloat(match[3].replace(/,/g, ''));
-					isHit = val >= searchMin && val <= searchMax;
+				} else {
+					// 単一数値との比較（mode === 'exact' のときは match[1]、範囲検索の単一数値分岐は match[3]）
+					const numStr = (mode !== 'exact' && !matchNumForward) ? match[3] : match[1];
+					if (numStr !== undefined) {
+						const val = parseFloat(numStr.replace(/,/g, ''));
+						isHit = val >= searchMin && val <= searchMax;
+					}
 				}
 				if (isHit) {
 					hits.push([match.index, match.index + match[0].length]);

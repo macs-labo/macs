@@ -188,7 +188,7 @@ class ChemListManager {
 			const orTerms = andTerm.split('|').filter(Boolean);
 			const orMatchers = orTerms.map(term => {
 				const rangeMatcher = typeof createUnitRangeMatcher === 'function'
-					? createUnitRangeMatcher(term)
+					? createUnitRangeMatcher(term, true)
 					: null;
 				if (rangeMatcher) {
 					return (target) => rangeMatcher.test(target);
