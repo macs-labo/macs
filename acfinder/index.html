@@ -200,6 +200,7 @@ function findTargetIndex(arr, keyword) {
 	--header-height: 46px;
 	--tab-height: 40px;
 	--step-bar-height: 40px;
+	--touch-bar-offset: 0px;
 	--touch-bar-width: 20px;
 	--content-area-margin: 12px;
 	--app-zoom: 1;
@@ -219,18 +220,36 @@ body {
 	top: 0;
 	color: var(--border-color-strong);
 	font: 20px;
-	/* vertical-align: middle; */
 	align-items: center;
 	width: var(--touch-bar-width);
 	height: calc(100vh / var(--app-zoom, 1));
 	z-index: 10;
-	pointer-events: auto; /* クリックに反応させる */
-	/* ズームやタップ時の意図しない挙動を防ぐ */
+	pointer-events: auto;
 	-webkit-tap-highlight-color: transparent;
-	touch-action: none; /* ブラウザ標準のジェスチャーを無効化し、クリックを優先させる */
+	touch-action: none;
+	box-sizing: border-box;
+	transition: background-color 0.2s, border-color 0.2s;
 }
-.prev-touch-bar { left: 0; justify-content: left; }
-.next-touch-bar { right: 0; justify-content: right; }
+.prev-touch-bar { left: var(--touch-bar-offset); justify-content: left; }
+.next-touch-bar { right: var(--touch-bar-offset); justify-content: right; }
+
+body.touch-bar-disabled .prev-touch-bar,
+body.touch-bar-disabled .next-touch-bar {
+	display: none;
+}
+
+/* 設定ダイアログ表示中の領域可視化 */
+body.preview-touch-bar .prev-touch-bar,
+body.preview-touch-bar .next-touch-bar {
+	display: flex !important;
+	background-color: color-mix(in srgb, var(--bg-color-accent) 28%, transparent);
+	border: 1px dashed var(--bg-color-accent);
+	z-index: 9998;
+}
+body.preview-touch-bar.touch-bar-disabled .prev-touch-bar,
+body.preview-touch-bar.touch-bar-disabled .next-touch-bar {
+	opacity: 0.25;
+}
 
 .infinite-tree-node a,
 input, button, select, .icon {
@@ -389,13 +408,13 @@ select { height: 28px; }
 }
 .prev-step {
 	left: 0;
-	padding-left: var(--touch-bar-width);
+	padding-left: calc(var(--touch-bar-offset) + var(--touch-bar-width));
 	text-align: left;
 }
 .next-step {
 	right: 0;
-	padding-right: var(--touch-bar-width);
-	text-align: right;;
+	padding-right: calc(var(--touch-bar-offset) + var(--touch-bar-width));
+	text-align: right;
 }
 .disabled {
 	color: var(--border-color);
@@ -751,6 +770,113 @@ mark.detail-highlight {
 	font-style: italic;
 	font-size: 12px;
 }
+
+/* タッチバー設定ダイアログ（デュアルスライダー） */
+.touch-bar-settings {
+	padding: 12px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	font-size: 13px;
+}
+.touch-bar-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-weight: bold;
+	cursor: pointer;
+}
+.touch-bar-toggle input[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+}
+.dual-slider-box {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.dual-slider-box.is-off {
+	opacity: 0.45;
+	pointer-events: none;
+}
+.dual-slider-labels {
+	display: flex;
+	justify-content: space-between;
+	font-size: 12px;
+	color: var(--text-color);
+}
+.dual-slider-labels strong {
+	color: var(--text-color-dark);
+}
+.dual-slider-wrap {
+	position: relative;
+	height: 32px;
+	display: flex;
+	align-items: center;
+}
+.dual-slider-track {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--border-color);
+}
+.dual-slider-range {
+	position: absolute;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--bg-color-accent);
+}
+.dual-slider-base {
+	position: absolute;
+	left: 50%;
+	top: 4px;
+	bottom: 4px;
+	width: 2px;
+	background: var(--text-color-dark);
+	transform: translateX(-50%);
+	opacity: 0.5;
+	pointer-events: none;
+}
+.dual-slider-wrap input[type="range"] {
+	position: absolute;
+	left: 0;
+	width: 100%;
+	margin: 0;
+	background: transparent;
+	pointer-events: none;
+	-webkit-appearance: none;
+	appearance: none;
+}
+.dual-slider-wrap input[type="range"]::-webkit-slider-thumb {
+	pointer-events: auto;
+	-webkit-appearance: none;
+	appearance: none;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--bg-color-accent);
+	border: 2px solid var(--bg-color);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+	cursor: pointer;
+}
+.dual-slider-wrap input[type="range"]::-moz-range-thumb {
+	pointer-events: auto;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--bg-color-accent);
+	border: 2px solid var(--bg-color);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+	cursor: pointer;
+}
+.dual-slider-scale {
+	display: flex;
+	justify-content: space-between;
+	font-size: 11px;
+	color: var(--text-color-light);
+}
 </style>
 <script>
 window.isMobile = true;
@@ -926,6 +1052,9 @@ function showMainMenu() {
 				</li>
 				<li class="menu-item" onclick="showThemeSelection()">
 					<div class="menu-item-name">🎨 テーマ選択</div>
+				</li>
+				<li class="menu-item" onclick="showTouchBarSettings()">
+					<div class="menu-item-name">👆 ナビゲーションタッチバー</div>
 				</li>
 				<li class="menu-item" onclick="showNotificationDialog()">
 					<div class="menu-item-name">🔔 DB/アプリ更新通知</div>
@@ -1210,6 +1339,132 @@ function applyZoom(scale) {
 	if (zoomLevelEl) zoomLevelEl.textContent = `${Math.round(newZoom * 100)}%`;
 }
 
+// ナビゲーションタッチバー設定の取得・適用
+function getTouchBarSettings() {
+	try {
+		const saved = JSON.parse(localStorage.getItem('touchBarSettings'));
+		if (saved && typeof saved === 'object') {
+			return {
+				enabled: saved.enabled !== false,
+				offset: Math.max(0, Math.min(10, Number(saved.offset) || 0)),
+				width: Math.max(4, Math.min(20, Number(saved.width) || 20))
+			};
+		}
+	} catch (e) {}
+	return { enabled: true, offset: 0, width: 20 };
+}
+
+function applyTouchBarSettings(settings) {
+	const enabled = settings.enabled !== false;
+	const offset = Math.max(0, Math.min(10, Number(settings.offset) || 0));
+	const width = Math.max(4, Math.min(20 - offset, Number(settings.width) || 20));
+	const normalized = { enabled, offset, width };
+
+	document.body.classList.toggle('touch-bar-disabled', !enabled);
+	document.documentElement.style.setProperty('--touch-bar-offset', `${offset}px`);
+	document.documentElement.style.setProperty('--touch-bar-width', `${width}px`);
+	localStorage.setItem('touchBarSettings', JSON.stringify(normalized));
+	return normalized;
+}
+
+// ナビゲーションタッチバー設定ダイアログ
+function showTouchBarSettings() {
+	document.getElementById('main-menu-dialog')?.close();
+
+	const dialogId = 'touch-bar-dialog';
+	let dialog = document.getElementById(dialogId);
+	if (!dialog) {
+		dialog = document.createElement('dialog');
+		dialog.id = dialogId;
+		dialog.className = 'menu-dialog';
+		document.body.appendChild(dialog);
+		dialog.addEventListener('close', () => {
+			document.body.classList.remove('preview-touch-bar');
+		});
+	}
+
+	const current = getTouchBarSettings();
+	const endPos = current.offset + current.width;
+
+	dialog.innerHTML = `
+		<div class="menu-container">
+			<div class="touch-bar-settings">
+				<label class="touch-bar-toggle">
+					<span>タッチバーを有効にする</span>
+					<input type="checkbox" id="tb-enabled" ${current.enabled ? 'checked' : ''}>
+				</label>
+				<div class="dual-slider-box ${current.enabled ? '' : 'is-off'}" id="tb-slider-box">
+					<div class="dual-slider-labels">
+						<span>端からの距離: <strong id="tb-offset-val">${current.offset}px</strong></span>
+						<span>バー幅: <strong id="tb-width-val">${current.width}px</strong></span>
+					</div>
+					<div class="dual-slider-wrap">
+						<div class="dual-slider-track"></div>
+						<div class="dual-slider-range" id="tb-range-bar"></div>
+						<div class="dual-slider-base" title="基準位置 (10px)"></div>
+						<input type="range" id="tb-min" min="0" max="10" step="2" value="${current.offset}">
+						<input type="range" id="tb-max" min="10" max="20" step="2" value="${endPos}">
+					</div>
+					<div class="dual-slider-scale">
+						<span>0px (画面端)</span>
+						<span>10px (基準)</span>
+						<span>20px (内側)</span>
+					</div>
+				</div>
+				<div style="display:flex; justify-content:flex-end;">
+					<button type="button" id="tb-reset" style="font-size:12px;">初期値に戻す</button>
+				</div>
+			</div>
+		</div>
+		<form method="dialog">
+			<span>ナビゲーションタッチバー</span><button>閉じる</button>
+		</form>
+	`;
+
+	const enabledEl = dialog.querySelector('#tb-enabled');
+	const sliderBox = dialog.querySelector('#tb-slider-box');
+	const minEl = dialog.querySelector('#tb-min');
+	const maxEl = dialog.querySelector('#tb-max');
+	const rangeBar = dialog.querySelector('#tb-range-bar');
+	const offsetVal = dialog.querySelector('#tb-offset-val');
+	const widthVal = dialog.querySelector('#tb-width-val');
+
+	const syncUI = () => {
+		const offset = Number(minEl.value);
+		const end = Number(maxEl.value);
+		const width = end - offset;
+
+		offsetVal.textContent = `${offset}px`;
+		widthVal.textContent = `${width}px`;
+		rangeBar.style.left = `${(offset / 20) * 100}%`;
+		rangeBar.style.width = `${(width / 20) * 100}%`;
+		sliderBox.classList.toggle('is-off', !enabledEl.checked);
+
+		applyTouchBarSettings({
+			enabled: enabledEl.checked,
+			offset,
+			width
+		});
+	};
+
+	enabledEl.addEventListener('change', syncUI);
+	minEl.addEventListener('input', syncUI);
+	maxEl.addEventListener('input', syncUI);
+	dialog.querySelector('#tb-reset').addEventListener('click', () => {
+		enabledEl.checked = true;
+		minEl.value = 0;
+		maxEl.value = 20;
+		syncUI();
+	});
+
+	dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+
+	// ダイアログ表示と同時に画面上のタッチバー領域を可視化
+	document.body.classList.add('preview-touch-bar');
+	syncUI();
+	dialog.showModal();
+}
+
 function openLocalTabPicker() {
 	document.getElementById('main-menu-dialog')?.close(); // メインメニューを閉じる
 	document.getElementById('localTabFileInput').click();
@@ -1223,11 +1478,16 @@ function clearAllSlideZoom() {
 	});
 }
 
-// 他のタブでのズーム変更を検知して反映
+// 他のタブでのズーム／ナビゲーションタッチバー変更を検知して反映
 window.addEventListener('storage', (event) => {
+	// ズーム変更反映
 	if (event.key === 'appZoom') {
 		applyZoom(parseFloat(event.newValue) || 1.0);
 		clearAllSlideZoom();
+	}
+	// タッチバー設定反映
+	if (event.key === 'touchBarSettings') {
+		applyTouchBarSettings(getTouchBarSettings());
 	}
 });
 
@@ -1576,6 +1836,8 @@ window.addEventListener('DOMContentLoaded', async () => {
 
 	// 初期ズーム適用
 	applyZoom(parseFloat(localStorage.getItem('appZoom')) || 1.0);
+	// ナビゲーションタッチバー設定適用
+	applyTouchBarSettings(getTouchBarSettings());
 
 	// 既存のメインタブボタンのテキストを更新
 	const mainNavButtons = document.querySelectorAll('.main-nav .main-btn');
