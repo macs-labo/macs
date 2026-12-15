@@ -167,14 +167,14 @@ td em {
 .rac-count-row { cursor: pointer; }
 .rac-count-row:focus-visible { outline: 2px solid var(--text-color-dark); outline-offset: -2px; }
 .rac-count-row .rac-toggle { width: 1.5em; text-align: left; white-space: nowrap; padding-right: 0; }
-.rac-count-row .rac-arrow { display: inline-block; font-size: 8px; margin-right: 4px; transition: none; }
-.rac-count-row.open .rac-arrow { transform: rotate(90deg); }
+.rac-count-row .rac-toggle::before { content: "▶"; display: inline-block; font-size: 8px; margin-right: 4px; transition: none; }
+.rac-count-row[aria-expanded="true"] .rac-toggle::before { content: "▼"; transform: none; }
 .rac-detail-row[hidden] { display: none; }
 .rac-detail-row > td { padding: 4px; background-color: var(--bg-color); }
 .rac-detail-row .row-data-table { margin-bottom: 0; }
 .yakuzai-count-row:focus-visible { outline: 2px solid var(--text-color-dark); outline-offset: -2px; }
-.yakuzai-count-row .rac-arrow { margin-right: 4px; font-size: 8px; transition: none; }
-.yakuzai-count-row.open .rac-arrow { transform: rotate(90deg); }
+.yakuzai-count-row > td:first-child::before { content: "▶"; display: inline-block; font-size: 8px; margin-right: 4px; transition: none; }
+.yakuzai-count-row[aria-expanded="true"] > td:first-child::before { content: "▼"; transform: none; }
 .yakuzai-detail-row[hidden] { display: none; }
 .yakuzai-detail-row > td { padding: 4px; background-color: var(--bg-color); }
 .yakuzai-detail-row .row-data-table { margin-bottom: 0; }
@@ -240,8 +240,8 @@ td em {
 .phi-table .phi-timing { font-size: 12px; white-space: nowrap; }
 .phi-row { cursor: pointer; }
 .phi-row:focus-visible { outline: 2px solid var(--text-color-dark); outline-offset: -2px; }
-.phi-row .rac-arrow { display: inline-block; font-size: 8px; margin-right: 2px; transition: none; }
-.phi-row.open .rac-arrow { transform: rotate(90deg); }
+.phi-row .phi-name::before { content: "▶"; display: inline-block; font-size: 8px; margin-right: 4px; transition: none; }
+.phi-row[aria-expanded="true"] .phi-name::before { content: "▼"; transform: none; }
 .phi-detail-row[hidden] { display: none; }
 .phi-detail-row > td { padding: 4px; background-color: var(--bg-color); }
 .phi-detail-row .row-data-table { margin-bottom: 0; }
@@ -1689,7 +1689,7 @@ async function setPlanRecord() {
 				const esc = escapeRecCacheHtml;
 				const remHtml = rem ? `<small>　${esc(rem)}</small>` : '';
 				html += `<tr class="rac-count-row${i % 2 === 1 ? ' even-row' : ''}" tabindex="0" role="button" aria-expanded="false" aria-controls="racDetail${i}" title="タップして詳細を表示">` +
-						`<td class="rac-toggle"><span class="rac-arrow" aria-hidden="true">▶</span><b>${esc(name)}</b></td>` +
+						`<td class="rac-toggle"><b>${esc(name)}</b></td>` +
 						`<td>${count}回${remHtml}</td>` +
 					`</tr>` +
 					`<tr class="rac-detail-row" id="racDetail${i}" hidden>` +
@@ -1768,7 +1768,6 @@ async function setPlanRecord() {
 				row.setAttribute('role', 'button');
 				row.setAttribute('aria-expanded', 'false');
 				row.title = 'タップして有効成分別の使用回数を表示';
-				row.cells[0].insertAdjacentHTML('afterbegin', '<span class="rac-arrow" aria-hidden="true">▶</span>');
 				const detail = document.createElement('tr');
 				detail.className = 'yakuzai-detail-row';
 				detail.hidden = true;
@@ -2017,7 +2016,7 @@ function buildHarvestHtml(rows, phiByRow) {
 		}
 		html += `<tr class="phi-row${i % 2 ? ' even-row' : ''}" tabindex="0" role="button" aria-expanded="false" aria-controls="phiDetail${i}" title="タップして詳細を表示">` +
 				`<td class="phi-no">${i + 1}</td>` +
-				`<td><span class="rac-arrow" aria-hidden="true">▶</span> ${esc(c.yakuzai)}</td>` +
+				`<td class="phi-name">${esc(c.yakuzai)}</td>` +
 				`<td class="phi-timing">${esc(timing || '未設定')}</td>` +
 				`<td class="phi-judge">${markCell}</td>` +
 			`</tr>` +
