@@ -232,6 +232,8 @@ body {
 }
 .prev-touch-bar { left: var(--touch-bar-offset); justify-content: left; }
 .next-touch-bar { right: var(--touch-bar-offset); justify-content: right; }
+.prev-touch-bar::before { content: "«"; }
+.next-touch-bar::before { content: "»" }
 
 body.touch-bar-disabled .prev-touch-bar,
 body.touch-bar-disabled .next-touch-bar {
@@ -411,11 +413,13 @@ select { height: 28px; }
 	padding-left: calc(var(--touch-bar-offset) + var(--touch-bar-width));
 	text-align: left;
 }
+.prev-step::before { content: "◀"; }
 .next-step {
 	right: 0;
 	padding-right: calc(var(--touch-bar-offset) + var(--touch-bar-width));
 	text-align: right;
 }
+.next-step::before { content: "▶"; }
 .disabled {
 	color: var(--border-color);
 	opacity: 0.4; /* 矢印やタッチバーを薄く表示 */
@@ -2001,8 +2005,8 @@ function showToast(message) {
 </head>
 <body>
 <div id="loading"></div><!-- loading メッセージ表示領域確保 -->
-<div class="prev-touch-bar" onclick="stepMove('prev')">«</div><!-- 前に戻るタッチ領域 -->
-<div class="next-touch-bar" onclick="stepMove('next')">»</div><!-- 次に進むタッチ領域 -->
+<div class="prev-touch-bar" onclick="stepMove('prev')"></div><!-- 前に戻るタッチ領域 -->
+<div class="next-touch-bar" onclick="stepMove('next')"></div><!-- 次に進むタッチ領域 -->
 <header>
 	<div class="title">
 		<h1>ACFinderBE Mobile</h1>
