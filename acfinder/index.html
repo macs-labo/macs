@@ -841,14 +841,26 @@ mark.detail-highlight {
 }
 .dual-slider-wrap input[type="range"] {
 	position: absolute;
-	left: 0;
-	width: 100%;
 	margin: 0;
 	background: transparent;
 	pointer-events: none;
 	-webkit-appearance: none;
 	appearance: none;
 }
+
+/* 左スライダー (0〜10px) はトラックの左半分に配置 */
+#tb-min {
+	left: 0;
+	width: 50%;
+}
+
+/* 右スライダー (10〜20px) はトラックの右半分に配置 */
+#tb-max {
+	left: 50%;
+	width: 50%;
+}
+
+/* つまみ（丸型＋左右の色分けで見分けやすく） */
 .dual-slider-wrap input[type="range"]::-webkit-slider-thumb {
 	pointer-events: auto;
 	-webkit-appearance: none;
@@ -856,7 +868,6 @@ mark.detail-highlight {
 	width: 22px;
 	height: 22px;
 	border-radius: 50%;
-	background: var(--bg-color-accent);
 	border: 2px solid var(--bg-color);
 	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 	cursor: pointer;
@@ -866,11 +877,17 @@ mark.detail-highlight {
 	width: 22px;
 	height: 22px;
 	border-radius: 50%;
-	background: var(--bg-color-accent);
 	border: 2px solid var(--bg-color);
 	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 	cursor: pointer;
 }
+
+/* 左つまみ（オフセット側）と右つまみ（幅側）の色を区別 */
+#tb-min::-webkit-slider-thumb { background: var(--text-color-dark); }
+#tb-min::-moz-range-thumb { background: var(--text-color-dark); }
+#tb-max::-webkit-slider-thumb { background: var(--bg-color-accent); }
+#tb-max::-moz-range-thumb { background: var(--bg-color-accent); }
+
 .dual-slider-scale {
 	display: flex;
 	justify-content: space-between;
