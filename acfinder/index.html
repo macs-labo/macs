@@ -1365,10 +1365,11 @@ function getTouchBarSettings() {
 	try {
 		const saved = JSON.parse(localStorage.getItem('touchBarSettings'));
 		if (saved && typeof saved === 'object') {
-			const rawWidth = settings.width !== undefined ? Number(settings.width) : 20;
+			const offset = Math.max(0, Math.min(10, Number(saved.offset) || 0));
+			const rawWidth = saved.width !== undefined ? Number(saved.width) : 20;
 			return {
 				enabled: saved.enabled !== false,
-				offset: Math.max(0, Math.min(10, Number(saved.offset) || 0)),
+				offset,
 				width: Math.max(2, Math.min(20 - offset, rawWidth))
 			};
 		}
