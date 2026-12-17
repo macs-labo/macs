@@ -365,7 +365,7 @@ class ChemDetailManager {
 	 * @param {string} tableName 使用する適用テーブル名
 	 * @param {Array} customSqls オプションのカスタムSQL配列 [{name, target, caption, prefix, query}]
 	 */
-	async update(chemCondition, tableName = 't_cropTekiyo', customSqls = null) {
+	async update(chem, tableName = 't_cropTekiyo', customSqls = null) {
 		if (!this.container || !chem) return;
 
 	let chemCondition ='', additionalCondition ='';
