@@ -227,7 +227,7 @@ async function setupChemDetail() {
 	title.innerHTML = chem;
 
 	//const tableName = 't_chemTekiyo';
-	const bango = chem.split(' ')[0];
+	const bango = Number(chem.split(' ')[0]);
 	const sqls = [
 		{
 			target: 'summary',
@@ -271,7 +271,7 @@ async function setupChemDetail() {
 			`
 		}
 	];
-	await chemDetailManager.update(chem, 't_chemTekiyo', sqls);
+	await chemDetailManager.update(chem, 't_chemTekiyo');
 
 	const chemSwiper = document.querySelector('.chem-swiper').swiper;
 	if (chemSwiper.activeIndex !== 2) chemSwiper.slideTo(2);
