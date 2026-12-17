@@ -375,7 +375,7 @@ class ChemDetailManager {
 	if (typeof chem === 'number') { // chem が登録番号（数値）の場合
 		chemCondition = `bango = '${chem}'`;
 	} else if (typeof chem === 'string') { // chem が文字列の場合
-		ChemCondition = `tsusho = '${chem}'`;
+		chemCondition = `tsusho = '${chem}'`;
 	}
 
 		await waiting(true, '詳細情報を取得中...');
