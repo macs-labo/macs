@@ -368,18 +368,19 @@ class ChemDetailManager {
 	async update(chem, tableName = 't_cropTekiyo', customSqls = null) {
 		if (!this.container || !chem) return;
 
-	let chemCondition ='', additionalCondition ='';
+	let chemCondition ='', using = '', additionalCondition ='';
 	if (typeof chem === 'object') { // chem がオブジェクトまたは配列の場合
 		[chem, additionalCondition] = Array.isArray(chem) ? chem : [chem.chem, chem.addition];
 	}
 	if (typeof chem === 'number') { // chem が登録番号（数値）の場合
 		chemCondition = `bango = '${chem}'`;
+		using = 'using(bango)';
 	} else if (typeof chem === 'string') { // chem が文字列の場合
 		chemCondition = `tsusho = '${chem}'`;
+		using = 'using(tsusho)';
 	} else {
 		return;
 	}
-	console.log('chemCond:', chemCondition);
 
 		await waiting(true, '詳細情報を取得中...');
 		try {
@@ -415,7 +416,7 @@ class ChemDetailManager {
 							union select tsusho, sakumotsu, seibun5 as ippanmei, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by tsusho, sakumotsu
 						)
 						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as 成分回数
-						from kihon left join ${tableName} using(tsusho) left join t_seibunkaisu using(tsusho, ippanmei, sakumotsu)
+						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, ippanmei, sakumotsu)
 						where ${chemCondition} ${additionalCondition} group by ippanmei
 					`
 				},

@@ -242,7 +242,7 @@ async function setupChemDetail() {
 					iif(yoto like '%'||koka||'%', yoto, format('%s [効果: %s]', yoto, koka)) as yoto, ojas, torokubi, ryakusho,
 					tazai as 同名他剤, replace(chuijiko, '#', '<br>') as 注意事項
 				from m_kihon left join suisan using(bango) left join t_tazai using(tsusho) left join t_ojas using(bango) left join seizai using(bango)
-				where bango = '${bango}'';
+				where bango = '${bango}';
 			`
 		},
 /*
