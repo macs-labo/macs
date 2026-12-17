@@ -246,14 +246,15 @@ async function setupPestDetail() {
 			select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, isnullstr(seibunkaisu, '-'))) as 成分回数
 			from kihon left join ${tableName} using(tsusho) left join t_seibunkaisu using(tsusho, ippanmei, sakumotsu)
 			where tsusho = '${chem}' and sakumotsu in (${crops}) group by ippanmei
-		`},*/
+		`},
 		{ target: 'usage', caption: '作物の適用カード', query: `
 			SELECT
 				row_number() over(order by (select null)) as idx, sakumotsu, gn_concat(',', ifnull(byochu, mokuteki)) as 病害虫等,
 				jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
 			FROM ${tableName} WHERE tsusho = '${chem}' and sakumotsu in (${crops})
 			group by tsusho, sakumotsu, jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
-		`},
+		`},*/
+		{ name: 'usage', caption: '作物の適用カード' },
 		{ name: 'pestUsage', caption: `病害虫等の適用カード`, prefix: '適用', query: `
 			SELECT
 				row_number() over(order by (select null)) as idx, byochu as 病害虫等, gn_concat(',', sakumotsu) as sakumotsu,
@@ -264,7 +265,7 @@ async function setupPestDetail() {
 	];
 
 	// 病害虫タブでは setupPestCrop で作成された ttTekiyoByochu を使用
-	await pestDetailManager.update({chem: chem, attiton: `and sakumotsu in (${crops})`}, 'ttTekiyoByochu', sqls);
+	await pestDetailManager.update({chem: chem, addition: `and sakumotsu in (${crops})`}, 'ttTekiyoByochu', sqls);
 
 	const pestSwiper = document.querySelector('.pest-swiper').swiper;
 	if (pestSwiper.activeIndex !== 3) pestSwiper.slideTo(3);
