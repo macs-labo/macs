@@ -413,7 +413,7 @@ class ChemDetailManager {
 						SELECT
 							row_number() over(order by (select null)) as idx, sakumotsu, gn_concat(',', ifnull(byochu, mokuteki)) as 病害虫等,
 							jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
-						FROM ${tableName}	WHERE tsusho = '${chem}'
+						FROM ${tableName} WHERE tsusho = '${chem}'
 						group by sakumotsu, jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
 					`
 				}
