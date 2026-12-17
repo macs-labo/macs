@@ -415,7 +415,7 @@ class ChemDetailManager {
 							union select tsusho, sakumotsu, seibun4 as ippanmei, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by tsusho, sakumotsu
 							union select tsusho, sakumotsu, seibun5 as ippanmei, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by tsusho, sakumotsu
 						)
-						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as 成分回数
+						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
 						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, ippanmei, sakumotsu)
 						where ${chemCondition} ${additionalCondition} group by ippanmei
 					`
