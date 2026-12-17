@@ -1105,26 +1105,31 @@ const STRCONV_CACHE_LIMIT = 2000;
 let lastStrconvKey = '';
 let lastStrconvVal = '';
 
+// 1. fromVague / toVague から ',' を削除
 const fromVague = [
 	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ','ゃ','ゅ','ょ','ゎ',
-	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ',' ',',','-','ー'
+	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ',' ','-','ー'
 ];
 const toVague = [
 	'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','や','ゆ','よ','わ',
-	'あ','い','う','え','お','か','け','','','','','',''
+	'あ','い','う','え','お','か','け','','','',''
 ];
+
+// 2. fromRegex / toRegex からも ',' を削除
 const fromRegex = [
-	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ',' ',',','-','ー','－',
+	'ゔ','ぢ','づ','ぱ','ぴ','ぷ','ぺ','ぽ',' ','-','ー','－',
 	'ぁ','ぃ','ぅ','ぇ','ぉ','ゕ','ゖ','っ','ゃ','ゅ','ょ','ゎ',
 	'ば','び','べ','ぼ','は','ひ','へ','ほ'
 ];
 const toRegex = [
-	'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','','','','','',
+	'ぶ','じ','ず','ば','び','ぶ','べ','ぼ','','','','',
 	'あ','い','う','え','お','か','け','','や','ゆ','よ','わ',
 	'(ば|ぶあ)','(び|ぶい)','(べ|ぶえ)','(ぼ|ぶお)','(は|ふあ)','(ひ|ふい)','(へ|ふえ)','(ほ|ふお)'
 ];
 
+
 // strconv 用正規表現定数
+const RE_24_COMMA = /2,(4-(?:D|PA))/gi; // 3. 2,4-D と 2,4-PA のカンマ除去用正規表現を追加
 const RE_OPT_VR = /[vr]/;
 const RE_OPT_CVR = /[cvr]/;
 const RE_OPT_KVR = /[kvr]/;
@@ -1169,7 +1174,7 @@ function strconv(str, opt = 'v', escapeMeta = false) {
 		});
 	}
 
-	if (RE_OPT_VR.test(optLower)) res = res.toHan();
+	if (RE_OPT_VR.test(optLower)) res = res.toHan().replace(RE_24_COMMA, '2$1');
 	if (RE_OPT_CVR.test(optLower)) res = res.toUpperCase();
 	if (RE_OPT_KVR.test(optLower)) res = toHiragana(res);
 	if ((optLower.indexOf('v') >= 0) && (optLower.indexOf('r') < 0)) res = replaceArray(fromVague, toVague, res);
