@@ -361,12 +361,26 @@ class ChemDetailManager {
 
 	/**
 	 * 詳細情報の更新
-	 * @param {string} chem 薬剤通称名
+	 * @param {string} chem 薬剤指定(登録番号|薬剤通称|{ chem: 登録番号|薬剤通称, addition: 追加SQL })
 	 * @param {string} tableName 使用する適用テーブル名
 	 * @param {Array} customSqls オプションのカスタムSQL配列 [{name, target, caption, prefix, query}]
 	 */
 	async update(chem, tableName = 't_cropTekiyo', customSqls = null) {
 		if (!this.container || !chem) return;
+
+	let chemCondition ='', using = '', additionalCondition ='';
+	if (typeof chem === 'object') { // chem がオブジェクトまたは配列の場合
+		[chem, additionalCondition] = Array.isArray(chem) ? chem : [chem.chem, chem.addition];
+	}
+	if (typeof chem === 'number') { // chem が登録番号（数値）の場合
+		chemCondition = `bango = '${chem}'`;
+		using = 'using(bango)';
+	} else if (typeof chem === 'string') { // chem が文字列の場合
+		chemCondition = `tsusho = '${chem}'`;
+		using = 'using(tsusho)';
+	} else {
+		return;
+	}
 
 		await waiting(true, '詳細情報を取得中...');
 		try {
@@ -376,7 +390,7 @@ class ChemDetailManager {
 					caption: '剤の概要', prefix: '',
 					query: `
 						with
-							t_meisho as (select bango, meisho, tsusho from m_kihon where tsusho = '${chem}' order by bango),
+							t_meisho as (select bango, meisho, tsusho from m_kihon where ${chemCondition} order by bango),
 							t_tsushoDaihyo as (select * from t_meisho where meisho = tsusho),
 							t_bangoDaihyo as (select * from t_meisho where (select count(*) from t_tsushoDaihyo) = 0 and bango = (select min(bango) as bango from t_meisho group by tsusho)),
 							t_daihyo as (select * from t_tsushoDaihyo UNION select * from t_bangoDaihyo),
@@ -394,9 +408,16 @@ class ChemDetailManager {
 					name: 'ingredients',
 					caption: '成分カード', prefix: '成分',
 					query: `
-						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas
-						from kihon left join ${tableName} using(tsusho)
-						where tsusho = '${chem}' group by ippanmei
+						with t_seibunkaisu as (
+							select tsusho, sakumotsu, yuko1 as seibun, kaisu1 as seibunkaisu from ${tableName} where yuko1 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko2 as seibun, kaisu2 as seibunkaisu from ${tableName} where yuko2 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko3 as seibun, kaisu3 as seibunkaisu from ${tableName} where yuko3 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko4 as seibun, kaisu4 as seibunkaisu from ${tableName} where yuko4 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko5 as seibun, kaisu5 as seibunkaisu from ${tableName} where yuko5 is not null group by tsusho, sakumotsu
+						)
+						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
+						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, seibun, sakumotsu)
+						where ${chemCondition} ${additionalCondition} group by seibun
 					`
 				},
 				{
@@ -406,7 +427,7 @@ class ChemDetailManager {
 						SELECT
 							row_number() over(order by (select null)) as idx, sakumotsu, gn_concat(',', ifnull(byochu, mokuteki)) as 病害虫等,
 							jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
-						FROM ${tableName}	WHERE tsusho = '${chem}'
+						FROM ${tableName} WHERE ${chemCondition} ${additionalCondition}
 						group by sakumotsu, jiki, kaisu, baisu, ekiryo, hoho, basho, jikan, ondo, dojo, chitai, tekiyaku
 					`
 				}
