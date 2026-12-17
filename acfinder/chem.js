@@ -361,7 +361,7 @@ class ChemDetailManager {
 
 	/**
 	 * 詳細情報の更新
-	 * @param {string} chem 薬剤指定
+	 * @param {string} chem 薬剤指定(登録番号|薬剤通称|{ chem: 登録番号|薬剤通称, addition: 追加SQL })
 	 * @param {string} tableName 使用する適用テーブル名
 	 * @param {Array} customSqls オプションのカスタムSQL配列 [{name, target, caption, prefix, query}]
 	 */
@@ -376,7 +376,10 @@ class ChemDetailManager {
 		chemCondition = `bango = '${chem}'`;
 	} else if (typeof chem === 'string') { // chem が文字列の場合
 		chemCondition = `tsusho = '${chem}'`;
+	} else {
+		return;
 	}
+	console.log('chemCond:', chemCondition);
 
 		await waiting(true, '詳細情報を取得中...');
 		try {
