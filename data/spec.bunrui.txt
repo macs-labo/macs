@@ -68,9 +68,10 @@ INSERT INTO spec.betsumei VALUES('ƒgƒŠƒNƒƒsƒ‹ƒGƒ`ƒ‹ƒGƒXƒeƒ‹','ƒgƒŠƒNƒƒsƒ‹ƒuƒgƒ
 INSERT INTO spec.betsumei VALUES('MCPAƒiƒgƒŠƒEƒ€‰–','MCPAƒiƒgƒŠƒEƒ€‰–ˆê…‰»•¨');
 INSERT INTO spec.betsumei VALUES('MCPAƒGƒ`ƒ‹ƒGƒXƒeƒ‹','MCPAƒGƒ`ƒ‹');
 INSERT INTO spec.betsumei VALUES('MCPBƒGƒ`ƒ‹ƒGƒXƒeƒ‹','MCPBƒGƒ`ƒ‹');
-INSERT INTO spec.betsumei VALUES('2,4-PAƒAƒ~ƒ“‰–','2,4-PAƒWƒƒ`ƒ‹ƒAƒ~ƒ“');
-INSERT INTO spec.betsumei VALUES('2,4-PAƒGƒ`ƒ‹ƒGƒXƒeƒ‹','2,4-PAƒGƒ`ƒ‹');
-INSERT INTO spec.betsumei VALUES('2,4-PAƒiƒgƒŠƒEƒ€‰–','2,4-PAƒiƒgƒŠƒEƒ€ˆê…‰»•¨');
+INSERT INTO spec.betsumei VALUES('2,4-PA','2,4-PAƒCƒ\ƒvƒƒsƒ‹ƒAƒ~ƒ“‰–');
+INSERT INTO spec.betsumei VALUES('2,4-PA','2,4-PAƒWƒƒ`ƒ‹ƒAƒ~ƒ“');
+INSERT INTO spec.betsumei VALUES('2,4-PA','2,4-PAƒGƒ`ƒ‹');
+INSERT INTO spec.betsumei VALUES('2,4-PA','2,4-PAƒiƒgƒŠƒEƒ€ˆê…‰»•¨');
 INSERT INTO spec.betsumei VALUES('ƒIƒŠƒtƒ‹ƒA','(Z)-8-ƒhƒfƒZƒjƒ‹=ƒAƒZƒ^[ƒg');
 INSERT INTO spec.betsumei VALUES('ƒeƒgƒ‰ƒfƒZƒjƒ‹ƒAƒZƒe[ƒg','(Z)-11-ƒeƒgƒ‰ƒfƒZƒjƒ‹=ƒAƒZƒ^[ƒg');
 INSERT INTO spec.betsumei VALUES('ƒs[ƒ`ƒtƒ‹ƒA','(Z)-13-ƒCƒRƒZƒ“-10-ƒIƒ“');
