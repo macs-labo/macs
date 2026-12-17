@@ -409,15 +409,15 @@ class ChemDetailManager {
 					caption: '成分カード', prefix: '成分',
 					query: `
 						with t_seibunkaisu as (
-							select tsusho, sakumotsu, seibun1 as seibun, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun2 as seibun, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun3 as seibun, kaisu3 as seibunkaisu from ${tableName} where seibun3 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun4 as seibun, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun5 as seibun, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by tsusho, sakumotsu
+							select tsusho, sakumotsu, yuko1 as seibun, kaisu1 as seibunkaisu from ${tableName} where yuko1 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko2 as seibun, kaisu2 as seibunkaisu from ${tableName} where yuko2 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko3 as seibun, kaisu3 as seibunkaisu from ${tableName} where yuko3 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko4 as seibun, kaisu4 as seibunkaisu from ${tableName} where yuko4 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, yuko5 as seibun, kaisu5 as seibunkaisu from ${tableName} where yuko5 is not null group by tsusho, sakumotsu
 						)
 						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
 						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, seibun, sakumotsu)
-						where ${chemCondition} ${additionalCondition} group by ippanmei
+						where ${chemCondition} ${additionalCondition} group by seibun
 					`
 				},
 				{
