@@ -2039,7 +2039,7 @@ async function fetchDB(optiondb = '') {
 		
 		// init_create_view 実行
 		await waiting(true, 'データ構築中...');
-		await execSQLLoadFromURL('init_create_view.sql');
+		await execSQLLoadFromURL('./init_create_view.sql');
 		await setTabViews();
 
 		// キャッシュ利用が発生したファイルがあれば通知
@@ -2201,7 +2201,7 @@ async function loadHistoricalDB(tag, releaseName) {
 		// サブDBアタッチ & ビュー作成
 		const specContent = await unzip(new Uint8Array(await specBlob.arrayBuffer()), 'spec.db');
 		db.attachArrayBuffer(specContent, 'spec');
-		await execSQLLoadFromURL('init_create_view.sql');
+		await execSQLLoadFromURL('./init_create_view.sql');
 		await setTabViews();
 
 	} catch (error) {
@@ -2246,7 +2246,7 @@ async function loadLatestFromCache() {
 		// ビュー再構築
 		//const transformedSql = convTemplate(await sqlBlob.text());
 		//await db.run(transformedSql);
-		await execSQLLoadFromURL('init_create_view.sql');
+		await execSQLLoadFromURL('./init_create_view.sql');
 		await setTabViews();
 
 	} catch (error) {
