@@ -15,7 +15,7 @@ update tSeibun set kanryaku = re_replace('(.+?)([A-Z\-]+.*)', kanryaku, '$1($2)'
 update tSeibun set kanryaku = re_replace('([A-Z\-]+)(.*)', kanryaku, '($1)$2') where seibun like '%及び%' and kanryaku regexp '^[A-Z]+';
 commit;
 -- rac view 再作成
-drop view if exists rac;
+--drop view if exists rac; --DB を read only にしたため、spec.rac の削除不可、temp view rac でオーバーライド
 create temp view rac as
   select ippanmei, gd_concat(', ', keito) as keito, 
     gd_concat(', ', mid) as mid, 
