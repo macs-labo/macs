@@ -15,8 +15,8 @@ update tSeibun set kanryaku = re_replace('(.+?)([A-Z\-]+.*)', kanryaku, '$1($2)'
 update tSeibun set kanryaku = re_replace('([A-Z\-]+)(.*)', kanryaku, '($1)$2') where seibun like '%及び%' and kanryaku regexp '^[A-Z]+';
 commit;
 -- rac view 再作成
-drop view if exists spec.rac;
-create view spec.rac as
+drop view if exists rac;
+create temp view rac as
   select ippanmei, gd_concat(', ', keito) as keito, 
     gd_concat(', ', mid) as mid, 
     gd_concat(', ', sayoten) as sayoten, 
@@ -72,9 +72,9 @@ COMMIT;
 
 /* acis.zip 標準ビュー concat 書き換え 2025.10.11 追加 */
 drop view if exists vs_sakumotsu;
-CREATE VIEW vs_sakumotsu as select level, xidsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords, gunmei = '落葉果樹' as rakuyokaju from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く%' order by idsaku;
+CREATE TEMP VIEW vs_sakumotsu as select level, xidsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords, gunmei = '落葉果樹' as rakuyokaju from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く%' order by idsaku;
 drop view if exists vs_sakumotsu2;
-CREATE VIEW vs_sakumotsu2 as select class, idsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く)' order by idsaku;
+CREATE TEMP VIEW vs_sakumotsu2 as select class, idsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く)' order by idsaku;
 
 /* ACFinderBE 用 tekiyo テンポラリテーブル 2025.10.10 追加*/
 drop table if exists t_tekiyo;
@@ -117,7 +117,7 @@ create index t_tekiyoIdx on t_tekiyo (bango, meisho, tsusho, shurui,sakumotsu, b
 @template: {
 	"views": ["tv_tsushoTekiyo", "tv_meishoTekiyo"],
 	"pattern": "yuko([1-5]),\\s*kaisu\\1",
-	"template": "yuko$1, IF(seibun$1=yuko$1, kaisu$1, yuko$1 || 'として' || kaisu$1) as kaisu$1"
+	"template": "IF(seibun$1=yuko$1, kaisu$1, yuko$1 || 'として' || kaisu$1) as kaisu$1"
 }
 */
 
