@@ -50,7 +50,7 @@ SELECT DISTINCT
     (select koka from koka where koka.kokaid = b.kokaid & 16384),
     (select koka from koka where koka.kokaid = b.kokaid & 32768)
   ) AS koka,
-  b.keito AS keito, mid AS mid, r.keito AS rackeito, sayoten, sayokiko, fgroup, risk, concat(o1.ojas, o2.ojas, o3.ojas) AS ojas
+  b.keito AS keito, mid AS mid, r.keito AS rackeito, sayokiko, sayoten, fgroup, risk, concat(o1.ojas, o2.ojas, o3.ojas) AS ojas
 FROM seibun AS a
 LEFT JOIN m_kihon AS k USING(bango)
 LEFT JOIN seizai AS s USING(bango)
