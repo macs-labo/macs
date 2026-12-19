@@ -417,7 +417,7 @@ class ChemDetailManager {
 						)
 						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
 						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, ippanmei, sakumotsu)
-						where ${chemCondition} ${additionalCondition} group by seibun
+						where ${chemCondition} ${additionalCondition} group by ippanmei
 					`
 				},
 				{
