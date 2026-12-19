@@ -368,7 +368,7 @@ class ChemDetailManager {
 	async update(chem, tableName = 't_cropTekiyo', customSqls = null) {
 		if (!this.container || !chem) return;
 
-	let chemCondition ='', using = '', additionalCondition ='';
+	let chemCondition ='', target = '', additionalCondition ='';
 	if (typeof chem === 'object') { // chem がオブジェクトまたは配列の場合
 		[chem, additionalCondition] = Array.isArray(chem) ? chem : [chem.chem, chem.addition];
 	}
