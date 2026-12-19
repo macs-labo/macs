@@ -373,14 +373,13 @@ class ChemDetailManager {
 		[chem, additionalCondition] = Array.isArray(chem) ? chem : [chem.chem, chem.addition];
 	}
 	if (typeof chem === 'number') { // chem が登録番号（数値）の場合
-		chemCondition = `bango = '${chem}'`;
-		using = 'using(bango)';
+		target = 'bango';
 	} else if (typeof chem === 'string') { // chem が文字列の場合
-		chemCondition = `tsusho = '${chem}'`;
-		using = 'using(tsusho)';
+		target = 'tsusho';
 	} else {
 		return;
 	}
+	chemCondition = `${target} = '${chem}'`;
 
 		await waiting(true, '詳細情報を取得中...');
 		try {
@@ -410,14 +409,14 @@ class ChemDetailManager {
 					query: `
 						with t_seibun as (select distinct ippanmei, seibun from seibun),
 						t_seibunkaisu as (
-							select tsusho, sakumotsu, seibun1 as ippanmei, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun2 as ippanmei, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun3 as ippanmei, kaisu3 as seibunkaisu from ${tableName} where seibun3 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun4 as ippanmei, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun5 as ippanmei, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by tsusho, sakumotsu
+							select ${target}, sakumotsu, seibun1 as ippanmei, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by tsusho, sakumotsu
+							union select ${target}, sakumotsu, seibun2 as ippanmei, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by tsusho, sakumotsu
+							union select ${target}, sakumotsu, seibun3 as ippanmei, kaisu3 as seibunkaisu from ${tableName} where seibun3 is not null group by tsusho, sakumotsu
+							union select ${target}, sakumotsu, seibun4 as ippanmei, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by tsusho, sakumotsu
+							union select ${target}, sakumotsu, seibun5 as ippanmei, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by tsusho, sakumotsu
 						)
 						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
-						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, ippanmei, sakumotsu)
+						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, ippanmei, sakumotsu)
 						where ${chemCondition} ${additionalCondition} group by seibun
 					`
 				},
