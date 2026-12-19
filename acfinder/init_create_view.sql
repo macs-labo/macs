@@ -116,8 +116,8 @@ create index t_tekiyoIdx on t_tekiyo (bango, meisho, tsusho, shurui,sakumotsu, b
 /*
 @template: {
 	"views": ["tv_tsushoTekiyo", "tv_meishoTekiyo"],
-	"pattern": "(seibun)([1-5]),\\s*(yuko)\\2",
-	"template": "$3$2 as $1$2"
+	"pattern": "seibun([1-5]),\\s*yuko\\1",
+	"template": "yuko$1 as seibun$1"
 }
 */
 
