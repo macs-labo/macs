@@ -71,13 +71,6 @@ span.separator {
 	color: var(--border-color);
 }
 
-.footer_text {
-	display: flex;
-	flex-grow: 1;
-	min-width: 0;
-	overflow: hidden;
-}
-
 .footer_text span {
 	margin: 0;
 	padding: 0 0.5rem;
