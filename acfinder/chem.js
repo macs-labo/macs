@@ -409,11 +409,11 @@ class ChemDetailManager {
 					query: `
 						with t_seibun as (select distinct ippanmei, seibun from seibun),
 						t_seibunkaisu as (
-							select ${target}, sakumotsu, seibun1 as ippanmei, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by tsusho, sakumotsu
-							union select ${target}, sakumotsu, seibun2 as ippanmei, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by tsusho, sakumotsu
-							union select ${target}, sakumotsu, seibun3 as ippanmei, kaisu3 as seibunkaisu from ${tableName} where seibun3 is not null group by tsusho, sakumotsu
-							union select ${target}, sakumotsu, seibun4 as ippanmei, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by tsusho, sakumotsu
-							union select ${target}, sakumotsu, seibun5 as ippanmei, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by tsusho, sakumotsu
+							select ${target}, sakumotsu, seibun1 as ippanmei, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun2 as ippanmei, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun3 as ippanmei, kaisu3 as seibunkaisu from ${tableName} where seibun3 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun4 as ippanmei, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun5 as ippanmei, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by ${target}, sakumotsu
 						)
 						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
 						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, ippanmei, sakumotsu)
