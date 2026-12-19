@@ -4,8 +4,8 @@ archives/
 cron/
 data/
 macs/
-#api/
-#package.json
-#package-lock.json
+api/
+package.json
+package-lock.json
 LICENSE
 README.md
