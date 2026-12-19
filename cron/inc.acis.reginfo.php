@@ -99,19 +99,19 @@ $heads = explode(',', str_replace("'", '', rtrim(mb_convert_encoding(fgets($fh),
 foreach($heads as $head) $cols[] = $hdkihon[$head] ? $hdkihon[$head] : 'dummy'.$i++;
 $collist = implode(',', $cols);
 $sql = <<<ACIS3
-create temp table kihon ($collist);
+create temp table t_kihon ($collist);
 begin transaction;
 ACIS3;
 $db->exec($sql);
 while ($line = rtrim(mb_convert_encoding(fgets($fh), 'UTF-8', 'SJIS-win'))) {
-//  $db->exec("insert into kihon ($collist) values ($line);");
-  $db->exec("insert into kihon values ($line);");
+//  $db->exec("insert into t_kihon ($collist) values ($line);");
+  $db->exec("insert into t_kihon values ($line);");
 }
 $sql = <<<ACIS4
 drop table if exists seibun;
 drop index if exists idxSeibun;
 create table seibun (bango integer,ippanmei varchar,nodo varchar,seibun varchar);
-insert into seibun (bango,ippanmei,nodo,seibun) select bango,ippanmei,nodo,seibun from kihon;
+insert into seibun (bango,ippanmei,nodo,seibun) select bango,ippanmei,nodo,seibun from t_kihon;
 create index idxSeibun on seibun (bango,ippanmei,seibun);
 commit;
 ACIS4;
@@ -131,16 +131,20 @@ if ($res === false) {
 $time = -microtime(true);
 $sql = <<<ACIS5
 begin transaction;
---create temp table kihon3 as select bango,shurui,yoto,zaikei,replace(re_replace('/([1-9])(?=/|$)',torokubi,'/0$1'), '/', '.') as torokubi,replace(re_replace('/([1-9])(?=/|$)',kigen,'/0$1'), '/', '.') as kigen from kihon group by bango;
-create temp table kihon3 as select bango,shurui,yoto,zaikei,replace(re_replace('/([1-9])(?=/|$)',torokubi,'/0$1'), '/', '.') as torokubi, null as kigen from kihon group by bango;
-create temp table kihon2 as select bango,kongo,meisho,meisho as tsusho,ryakusho,re_replace('(燻|くん)(蒸|煙)剤|エアゾル|ペースト剤|マイクロカプセル剤|乳剤|塗布剤|水和剤|水溶剤|油剤|液剤|粉剤|粉末|(粉)?粒剤|複合肥料|(?<!合|着)剤', shurui, '') as seibun1,null as keito1,null as seibun2,null as keito2,null as seibun3,null as keito3,null as seibun4,null as keito4,null as seibun5,null as keito5,0 as nkoka,null as koka from kihon group by bango;
-drop table kihon;
+drop table if exists t_Polyoxin;
+create temp table kihon3 as select bango,shurui,yoto,zaikei,replace(re_replace('/([1-9])(?=/|$)',torokubi,'/0$1'), '/', '.') as torokubi, null as kigen from t_kihon group by bango;
+create temp table kihon2 as
+  select bango,kongo,meisho,meisho as tsusho,ryakusho,
+  re_replace('(燻|くん)(蒸|煙)剤|エアゾル|ペースト剤|マイクロカプセル剤|乳剤|塗布剤|水和剤|水溶剤|油剤|液剤|粉剤|粉末|(粉)?粒剤|複合肥料|(?<!合|着)剤', shurui, '') as seibun1,
+  null as keito1,null as seibun2,null as keito2,null as seibun3,null as keito3,null as seibun4,null as keito4,null as seibun5,null as keito5,0 as nkoka,null as koka
+  from t_kihon group by bango;
+drop table t_kihon;
 update kihon2 set seibun1 = replace(seibun1, '水和', '') where seibun1 like '%水和硫黄%';
 update kihon2 set seibun1 = replace(seibun1, '貯穀用', '') where seibun1 like '%貯穀用%';
-update kihon2 set seibun5 = explode('・', seibun1, 5) where kongo >= 5;
-update kihon2 set seibun4 = explode('・', seibun1, 4) where kongo >= 4;
-update kihon2 set seibun3 = explode('・', seibun1, 3) where kongo >= 3;
-update kihon2 set seibun2 = explode('・', seibun1, 2), seibun1 = explode('・', seibun1, 1) where kongo >= 2;
+update kihon2 set seibun5 = explode('・', seibun1, 4) where kongo >= 5;
+update kihon2 set seibun4 = explode('・', seibun1, 3) where kongo >= 4;
+update kihon2 set seibun3 = explode('・', seibun1, 2) where kongo >= 3;
+update kihon2 set seibun2 = explode('・', seibun1, 1), seibun1 = explode('・', seibun1, 0) where kongo >= 2;
 update kihon2 set seibun1 = null, koka = '展着' where seibun1 like '%展着剤';
 update kihon2 set seibun1 = null, koka = null where seibun1 like '%粘着剤';
 update kihon2 set keito1 = (select keito from bunrui where seibun = seibun1);
@@ -184,12 +188,18 @@ update kihon2 set tsusho = '硫酸銅(粉状)' where meisho like '%硫酸銅(粉
 --update kihon2 set tsusho = 'マシン油乳剤97' where bango in (select bango from seibun where ippanmei = 'マシン油' and nodo = '97.0%');
 update kihon2 set tsusho = meisho where meisho like '%バイエル アージラン%';
 update kihon2 set tsusho = meisho where meisho like '%ヤシマNCS%';
+create temp table t_Polyoxin as select bango, seibun1, seibun2, seibun3, seibun4, seibun5, ippanmei from kihon2 left join seibun using(bango) where ippanmei like 'ポリオキシン%';
+update t_Polyoxin set seibun1 = ippanmei where seibun1 = 'ポリオキシン';
+update t_Polyoxin set seibun2 = ippanmei where seibun2 = 'ポリオキシン';
+update t_Polyoxin set seibun3 = ippanmei where seibun3 = 'ポリオキシン';
+update t_Polyoxin set seibun4 = ippanmei where seibun4 = 'ポリオキシン';
+update t_Polyoxin set seibun5 = ippanmei where seibun5 = 'ポリオキシン';
+update kihon2 as a set (seibun1, seibun2, seibun3, seibun4, seibun5) = (select seibun1, seibun2, seibun3, seibun4, seibun5 from t_Polyoxin where bango = a.bango) where bango in (select bango from t_Polyoxin);
+drop table t_Polyoxin;
 drop table if exists m_kihon;
 drop index if exists idxKihon;
 create table m_kihon (bango integer primary key,shurui varchar,meisho varchar,tsusho varchar,ryakusho varchar,kongo integer,yoto varchar,zaikei varchar,torokubi varchar,kigen varchar,koka varchar,seibun1 varchar,keito1 varchar,seibun2 varchar,keito2 varchar,seibun3 varchar,keito3 varchar,seibun4 varchar,keito4 varchar,seibun5 varchar,keito5 varchar);
 insert into m_kihon (bango,shurui,meisho,tsusho,ryakusho,kongo,yoto,zaikei,torokubi,kigen,koka,seibun1,keito1,seibun2,keito2,seibun3,keito3,seibun4,keito4,seibun5,keito5) select bango,shurui,meisho,tsusho,ryakusho,kongo,yoto,zaikei,torokubi,kigen,koka,seibun1,keito1,seibun2,keito2,seibun3,keito3,seibun4,keito4,seibun5,keito5 from kihon3 left join kihon2 using(bango);
---create table m_kihon (bango integer primary key,shurui varchar,meisho varchar,tsusho varchar,ryakusho varchar,kongo integer,yoto varchar,zaikei varchar,torokubi varchar,koka varchar,seibun1 varchar,keito1 varchar,seibun2 varchar,keito2 varchar,seibun3 varchar,keito3 varchar,seibun4 varchar,keito4 varchar,seibun5 varchar,keito5 varchar);
---insert into m_kihon (bango,shurui,meisho,tsusho,ryakusho,kongo,yoto,zaikei,torokubi,koka,seibun1,keito1,seibun2,keito2,seibun3,keito3,seibun4,keito4,seibun5,keito5) select bango,shurui,meisho,tsusho,ryakusho,kongo,yoto,zaikei,torokubi,koka,seibun1,keito1,seibun2,keito2,seibun3,keito3,seibun4,keito4,seibun5,keito5 from kihon3 left join kihon2 using(bango);
 create index idxKihon on m_kihon (shurui,meisho,tsusho,yoto,zaikei);
 drop table kihon2;
 drop table kihon3;
