@@ -409,11 +409,11 @@ class ChemDetailManager {
 					caption: '成分カード', prefix: '成分',
 					query: `
 						with t_seibunkaisu as (
-							select tsusho, sakumotsu, seibun, kaisu1 as seibunkaisu from ${tableName} left loin tSeibun on seibun1 = ippanmei where seibun1 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun, kaisu2 as seibunkaisu from ${tableName} left loin tSeibun on seibun2 = ippanmei where seibun2 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun, kaisu3 as seibunkaisu from ${tableName} left loin tSeibun on seibun3 = ippanmei where seibun3 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun, kaisu4 as seibunkaisu from ${tableName} left loin tSeibun on seibun4 = ippanmei where seibun4 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, seibun, kaisu5 as seibunkaisu from ${tableName} left loin tSeibun on seibun5 = ippanmei where seibun5 is not null group by tsusho, sakumotsu
+							select tsusho, sakumotsu, seibun, kaisu1 as seibunkaisu from ${tableName} left join tSeibun on seibun1 = ippanmei where seibun1 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, seibun, kaisu2 as seibunkaisu from ${tableName} left join tSeibun on seibun2 = ippanmei where seibun2 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, seibun, kaisu3 as seibunkaisu from ${tableName} left join tSeibun on seibun3 = ippanmei where seibun3 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, seibun, kaisu4 as seibunkaisu from ${tableName} left join tSeibun on seibun4 = ippanmei where seibun4 is not null group by tsusho, sakumotsu
+							union select tsusho, sakumotsu, seibun, kaisu5 as seibunkaisu from ${tableName} left join tSeibun on seibun5 = ippanmei where seibun5 is not null group by tsusho, sakumotsu
 						)
 						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
 						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, seibun, sakumotsu)
