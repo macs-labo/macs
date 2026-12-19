@@ -4,7 +4,7 @@ archives/
 cron/
 data/
 macs/
-api/
+#api/
 package.json
 package-lock.json
 LICENSE
