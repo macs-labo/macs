@@ -415,7 +415,7 @@ class ChemDetailManager {
 							union select ${target}, sakumotsu, seibun4 as seibun, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by ${target}, sakumotsu
 							union select ${target}, sakumotsu, seibun5 as seibun, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by ${target}, sakumotsu
 						)
-						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
+						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas
 						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu)
 						where ${chemCondition} ${additionalCondition} group by seibun
 					`
