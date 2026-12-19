@@ -1,8 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "main": false,
-      "dev": true
+      "main": true,
+      "dev": false
     }
   },
   "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_MESSAGE\" in \"Auto deploy from\"*) exit 1;; *) exit 0;; esac",
