@@ -424,7 +424,7 @@ class ChemDetailManager {
 						select distinct row_number() over(order by (ippanmei)) as idx, d_concat(' ', ippanmei, nodo) as 含有成分,
 						d_concat(' ', dokusei, '('||jogai||')', '['||iso||']') as dokusei,
 						seibun, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu,
-						r.mid as mid, r.sayokiko as sayokiko, r.risk as risk, ojas
+						r.mid as mid, r.sayokiko as sayokiko, iif(instr(r.mid, '<br>'), 'F:', '')||r.risk as risk, ojas
 						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu) left join t_rac as r using(ippanmei)
 						where ${chemCondition} ${additionalCondition} group by seibun
 					`
