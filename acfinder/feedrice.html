@@ -165,7 +165,7 @@ async function appSearch() {
 		tables = outputTable('#result', result, { caption: `「${crop}${method}栽培」${pest}に使用可能な薬剤の適用`, hideFooterU20: false });
 
 		// 病害虫が選択されていて出力形式が標準(集約なし)の場合、列横断フィルターに | 区切りで自動設定して実行
-		if (tables && checkedPests.length > 0 && currentListing === 0) {
+		if (tables && checkedPests.length > 0 && currentListing === '') {
 			const pestFilterText = checkedPests
 				.map(p => p.byochu.replace(/Ｇ$/, ''))
 				.join('|');
