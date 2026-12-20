@@ -411,7 +411,7 @@ class ChemDetailManager {
 						t_rac as (
 							select ippanmei, 
 								gd_concat('<br>', d_concat(' ', mid, '<small>'||iif(instr(fgroup, 'FRAC'), replace(fgroup, 'FRAC系統名: ', ''), keito))||'</small>') as mid, 
-								gd_concat('<br>', substr(mid, 1, 2)||ifnull(sayokiko, sayoten)||iif(!sayokiko or sayokiko = sayoten, '', iif(sayoten, ' <small>'||sayoten||'</small>', ''))) as sayokiko, risk 
+								gd_concat('<br>', substr(mid, 1, 2)||ifnull(sayokiko, sayoten)||iif(sayokiko is null or sayokiko = sayoten, '', iif(sayoten is null, '', ' <small>'||sayoten||'</small>'))) as sayokiko, risk 
 							from rac_ai left join rac_sg using(sid) left join rac_mg using(mid) group by ippanmei
 						),
 						t_seibunkaisu as (
