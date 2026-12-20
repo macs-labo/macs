@@ -408,6 +408,12 @@ class ChemDetailManager {
 					caption: '成分カード', prefix: '成分',
 					query: `
 						with t_seibun as (select distinct ippanmei, seibun from seibun),
+						t_rac as (
+							select ippanmei, 
+								gd_concat('<br>', d_concat(' ', mid, iif(instr(fgroup, 'FRAC'), replace(fgroup, 'FRAC系統名: ', ''), keito)) as mid, 
+								gd_concat('<br>', n_concat('／', sayokiko, sayoten) as sayokiko, gd_concat('<br>', risk) as risk 
+							from rac_ai left join rac_sg using(sid) left join rac_mg using(mid) group by ippanmei;
+						),
 						t_seibunkaisu as (
 							select ${target}, sakumotsu, seibun1 as seibun, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by ${target}, sakumotsu
 							union select ${target}, sakumotsu, seibun2 as seibun, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by ${target}, sakumotsu
@@ -418,8 +424,8 @@ class ChemDetailManager {
 						select distinct row_number() over(order by (ippanmei)) as idx, d_concat(' ', ippanmei, nodo) as 含有成分,
 						d_concat(' ', dokusei, '('||jogai||')', '['||iso||']') as dokusei,
 						seibun, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu,
-						d_concat(' ', mid, rackeito) as mid, n_concat('／', sayokiko, sayoten) as sayokiko, fgroup, risk, ojas
-						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu)
+						r.mid as mid, r.sayokiko as sayokiko, r.risk as risk, ojas
+						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu) left join t_rac using(ippanmei) as r
 						where ${chemCondition} ${additionalCondition} group by seibun
 					`
 				},
