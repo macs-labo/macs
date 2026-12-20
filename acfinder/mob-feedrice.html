@@ -342,7 +342,19 @@ async function setupFeedDetail() {
 	};
 
 	title.innerHTML = chem;
-	await feedDetailManager.update(chem, tableName, [sql]);
+	//await feedDetailManager.update(chem, tableName, [sql]);
+	await feedDetailManager.update(chem, 't_feedTekiyo');
+
+	// 選択病害虫名（末尾の 'Ｇ' を除去）を '|' 区切りで自動フィルタリング
+	const checkedPests = feedPestManager?.checkedPests || [];
+	if (checkedPests.length > 0 && feedDetailManager?.filterInput) {
+		const pestFilterText = checkedPests
+			.map(pest => pest.byochu.replace(/Ｇ$/, ''))
+			.filter(Boolean)
+			.join('|');
+		feedDetailManager.filterInput.value = pestFilterText;
+		await feedDetailManager._handleFilter(false);
+	}
 
 	const feedSwiper = document.querySelector('.feed-swiper').swiper;
 	if (feedSwiper.activeIndex !== 2) feedSwiper.slideTo(2);

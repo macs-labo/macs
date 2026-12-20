@@ -368,19 +368,18 @@ class ChemDetailManager {
 	async update(chem, tableName = 't_cropTekiyo', customSqls = null) {
 		if (!this.container || !chem) return;
 
-	let chemCondition ='', using = '', additionalCondition ='';
+	let chemCondition ='', target = '', additionalCondition ='';
 	if (typeof chem === 'object') { // chem がオブジェクトまたは配列の場合
 		[chem, additionalCondition] = Array.isArray(chem) ? chem : [chem.chem, chem.addition];
 	}
 	if (typeof chem === 'number') { // chem が登録番号（数値）の場合
-		chemCondition = `bango = '${chem}'`;
-		using = 'using(bango)';
+		target = 'bango';
 	} else if (typeof chem === 'string') { // chem が文字列の場合
-		chemCondition = `tsusho = '${chem}'`;
-		using = 'using(tsusho)';
+		target = 'tsusho';
 	} else {
 		return;
 	}
+	chemCondition = `${target} = '${chem}'`;
 
 		await waiting(true, '詳細情報を取得中...');
 		try {
@@ -408,15 +407,24 @@ class ChemDetailManager {
 					name: 'ingredients',
 					caption: '成分カード', prefix: '成分',
 					query: `
-						with t_seibunkaisu as (
-							select tsusho, sakumotsu, yuko1 as seibun, kaisu1 as seibunkaisu from ${tableName} where yuko1 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, yuko2 as seibun, kaisu2 as seibunkaisu from ${tableName} where yuko2 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, yuko3 as seibun, kaisu3 as seibunkaisu from ${tableName} where yuko3 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, yuko4 as seibun, kaisu4 as seibunkaisu from ${tableName} where yuko4 is not null group by tsusho, sakumotsu
-							union select tsusho, sakumotsu, yuko5 as seibun, kaisu5 as seibunkaisu from ${tableName} where yuko5 is not null group by tsusho, sakumotsu
+						with t_seibun as (select distinct ippanmei, seibun from seibun),
+						t_rac as (
+							select ippanmei, 
+								gd_concat('<br>', d_concat('／', mid, '<small>'||iif(instr(fgroup, 'FRAC'), replace(fgroup, 'FRAC系統名: ', ''), keito))||'</small>') as mid, 
+								gd_concat('<br>', substr(mid, 1, 2)||ifnull(sayokiko, sayoten)||iif(sayokiko is null or length(replace(sayokiko,sayoten, '')) in (0, 1), '', iif(sayoten is null, '', '／<small>'||sayoten||'</small>'))) as sayokiko, risk 
+							from rac_ai left join rac_sg using(sid) left join rac_mg using(mid) group by ippanmei
+						),
+						t_seibunkaisu as (
+							select ${target}, sakumotsu, seibun1 as seibun, kaisu1 as seibunkaisu from ${tableName} where seibun1 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun2 as seibun, kaisu2 as seibunkaisu from ${tableName} where seibun2 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun3 as seibun, kaisu3 as seibunkaisu from ${tableName} where seibun3 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun4 as seibun, kaisu4 as seibunkaisu from ${tableName} where seibun4 is not null group by ${target}, sakumotsu
+							union select ${target}, sakumotsu, seibun5 as seibun, kaisu5 as seibunkaisu from ${tableName} where seibun5 is not null group by ${target}, sakumotsu
 						)
-						select distinct row_number() over(order by (ippanmei)) as idx, ippanmei, nodo, seibun, iso, dokusei, jogai, keito, mid, rackeito, sayoten, sayokiko, fgroup, risk, ojas, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu
-						from kihon left join ${tableName} ${using} left join t_seibunkaisu using(tsusho, seibun, sakumotsu)
+						select distinct row_number() over(order by (ippanmei)) as idx, d_concat(' ', ippanmei, nodo) as 含有成分,
+						d_concat(' ', dokusei, '('||jogai||')', '['||iso||']') as dokusei, seibun, gn_concat('<br>', format('%s／%s', sakumotsu, '<small>'||ifnullstr(seibunkaisu, '-')||'</small>')) as kaisu, 
+						r.mid as mid, iif(instr(r.sayokiko, '<br>'), r.sayokiko, substr(r.sayokiko, 3)) as sayokiko, iif(instr(r.mid, '<br>'), 'F:', '')||r.risk as risk, ojas
+						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu) left join t_rac as r using(ippanmei)
 						where ${chemCondition} ${additionalCondition} group by seibun
 					`
 				},
