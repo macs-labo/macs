@@ -425,7 +425,7 @@ class ChemDetailManager {
 						d_concat(' ', dokusei, '('||jogai||')', '['||iso||']') as dokusei,
 						seibun, gn_concat('<br>', format('%s: %s', sakumotsu, ifnullstr(seibunkaisu, '-'))) as kaisu,
 						r.mid as mid, r.sayokiko as sayokiko, r.risk as risk, ojas
-						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu) left join t_rac using(ippanmei) as r
+						from kihon left join ${tableName} using(${target}) left join t_seibunkaisu using(${target}, seibun, sakumotsu) left join t_rac as r using(ippanmei)
 						where ${chemCondition} ${additionalCondition} group by seibun
 					`
 				},
