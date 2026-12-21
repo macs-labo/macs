@@ -1,6 +1,6 @@
 /*
   Agricultural Chemicals Information Database Browser
-  acfinder 起動時相当　テンポラリテーブル、ビュー作成
+  テンポラリテーブル、ビュー作成
 */
 --// tSeibun  総使用回数における有効成分表示用
 --// 2025.3.16  javascript sql.js用　修正

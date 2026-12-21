@@ -84,12 +84,13 @@ async function searchCrop() {
 			kongo, shurui, zaikei, seizaikoka, seizaiojas
 		from t_base
 		where ${cropColNames[i]}
-		group by tsusho, hoho
+		group by tsusho, hoho, planting
 	`).join('\n\t\tunion all\n');
 
 	const cropColsSql = crops
 		.map((crop, i) => `gn_concat(' | ', if(target_crop = '${crop}', ${currentListing}, '')) as ${cropColNames[i]}`)
 		.join(',\n\t\t\t');
+	const planting = "jiki REGEXP '[播は]種|([定移]植|[作植]付)(?!直?後)' AND jiki NOT REGEXP '(収穫|刈取)(?!後)'";
 
 	const sql = `
 		with t_sakumotsu as (
@@ -97,7 +98,7 @@ async function searchCrop() {
 			from m_sakumotsu left join sakuhojo using(idsaku)
 		),
 		t_base as (
-			select tv_tsushoTekiyo.*, ${cropColNames.join(', ')}
+			select tv_tsushoTekiyo.*, ${cropColNames.join(', ')}, ${planting} as planting
 			from tv_tsushoTekiyo left join t_sakumotsu using(sakumotsu)
 			where sakumotsu in (${makeCropCondition(crops)}) ${excludeCondition}
 		),
