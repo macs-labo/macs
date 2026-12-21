@@ -244,9 +244,7 @@ async function searchCrop(skipPestUpdate = false) {
 
 		// 病害虫が選択されていて出力形式が標準(集約なし)の場合、列横断フィルターに | 区切りで自動設定して実行
 		if (tables && checkedPests.length > 0 && currentListing === 0) {
-			const pestFilterText = checkedPests
-				.map(p => p.byochu.replace(/Ｇ$/, ''))
-				.join('|');
+			const pestFilterText = pestManager.getExpandedPestNames().join('|');
 			const crossInput = document.querySelector('#result input[name="crossFilterInput"]');
 			if (crossInput && pestFilterText) {
 				crossInput.value = pestFilterText;

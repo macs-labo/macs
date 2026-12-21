@@ -333,4 +333,32 @@ class PestListManager {
 		const nodata = this.container.querySelector('.nodata');
 		if (nodata) this.container.appendChild(nodata);
 	}
+
+	/**
+	 * チェックされている病害虫（グループ選択時は配下の個別病害虫に展開）の名称リストを取得
+	 * @returns {Array<string>} 重複を除いた病害虫名の配列
+	 */
+	getExpandedPestNames() {
+		const names = new Set();
+
+		this.checkedPests.forEach(checked => {
+			const id = String(checked.id);
+			if (id.endsWith('%')) {
+				// グループの場合はプレフィックス一致する個別病害虫を展開
+				const prefix = id.slice(0, -1);
+				this.pests.forEach(pest => {
+					const pestId = String(pest.idbyochu);
+					if (pestId.startsWith(prefix) && !pestId.endsWith('%')) {
+						names.add(pest.byochu);
+					}
+				});
+			} else {
+				// 個別病害虫の場合はそのまま追加
+				names.add(checked.byochu);
+			}
+		});
+
+		return Array.from(names);
+	}
+
 }
