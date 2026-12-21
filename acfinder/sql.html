@@ -293,22 +293,6 @@ CodeMirror.prototype.isMultiCursor = function() {
 	return this.listSelections().length >= 2;
 }
 
-// ツールバー UI 更新
-/*
-CodeMirror.prototype.updateToolbarState = function() {
-	// 共通ボタンの設定
-	if (this.btnSave) this.btnSave.classList.toggle('disabled', this.isEmpty());
-	if (this.btnSaveAs) this.btnSaveAs.classList.toggle('disabled', this.isEmpty());
-	if (this.btnClear) this.btnUndo.classList.toggle('disabled', this.isEmpty());
-	if (this.btnUndo) this.btnUndo.classList.toggle('disabled', !this.isEdited());
-	if (this.btnRedo) this.btnRedo.classList.toggle('disabled', !this.canRedo());
-	if (this.btnFind) this.btnFind.classList.toggle('disabled', this.isEmpty());
-
-	// btnExec がある場合はそれも設定
-	if (this.btnExec) this.btnExec.classList.toggle('disabled', this.isEmpty());
-};
-*/
-
 // テキストクリア
 CodeMirror.prototype.clearText = function() {
 	this.searchbar.classList.add('hidden');
@@ -1634,6 +1618,7 @@ function toggleVarEditor(sw = '') {
 		setTimeout(() => varEditor.refresh(), 0);
 	}
 }
+
 // ツールバー UI 更新
 function updateToolbarState(cm) {
 	// 共通ボタンの設定
@@ -1643,10 +1628,8 @@ function updateToolbarState(cm) {
 	if (cm.btnUndo) cm.btnUndo.classList.toggle('disabled', !cm.isEdited());
 	if (cm.btnRedo) cm.btnRedo.classList.toggle('disabled', !cm.canRedo());
 	if (cm.btnFind) cm.btnFind.classList.toggle('disabled', cm.isEmpty());
-
-	// btnExec がある場合はそれも設定
 	if (cm.btnExec) {
-		cm.btnExec.classList.toggle('disabled', cm.isEmpty());
+		cm.btnExec.classList.toggle('disabled', sqlEditor.isEmpty());
 		const autoSaved = document.getElementById('autoSaved');
 		if (cm.isEdited() && !autoSaved.classList.contains('hidden')) {
 			localStorage.removeItem('sqlText');
@@ -1807,6 +1790,10 @@ function setupEditor(editorID, containerID, options = {}) {
 			<title>変数エディタ開閉</title>
 			<use href="icons.svg#source-code"></use>
 		</svg>
+			<svg class="icon exec disabled" onclick="dispatchSQLExecution()">
+				<title>クエリー実行</title>
+				<use href="icons.svg#database-search"></use>
+			</svg>
 	`;
 	toolbar.innerHTML = toolbarTop + toolbarCmm + toolbarEnd;
 	container.prepend(toolbar);
@@ -2408,10 +2395,6 @@ window.addEventListener('DOMContentLoaded', async function() {
 			<svg class="icon saveAs disabled" onclick="saveSQLFile(false)">
 				<title>SQLファイルを名前を付けて保存</title>
 				<use href="icons.svg#save-as"></use>
-			</svg>
-			<svg class="icon exec disabled" onclick="dispatchSQLExecution()">
-				<title>クエリー実行</title>
-				<use href="icons.svg#database-search"></use>
 			</svg>
 		`,
 		end : `
