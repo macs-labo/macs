@@ -296,7 +296,7 @@ async function setupCropDetail() {
 	await cropDetailManager.update(chem, 't_cropTekiyo');
 
 		// 病害虫名をフィルターに | 区切りで自動設定して実行
-	if (cropPestmanager.checkedPests.length > 0 && cropDetailManager?.filterInput) {
+	if (cropPestManager.checkedPests.length > 0 && cropDetailManager?.filterInput) {
 		const pestFilterText = cropPestManager.getExpandedPestNames().join('|');
 		cropDetailManager.filterInput.value = pestFilterText;
 		await cropDetailManager._handleFilter(false);
