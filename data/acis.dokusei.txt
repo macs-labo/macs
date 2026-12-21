@@ -1,7 +1,7 @@
 --/d
-/* —LŒø¬•ª“Å«ƒ}ƒXƒ^[ 2026.09.01 */
+/* —LŒø¬•ª“Å«ƒ}ƒXƒ^[ 2026.12.21 */
 create table if not exists info (item varchar primary key, value varchar);
-insert or replace into info (item, value) values ('m_dokusei', '2026.09.01');
+insert or replace into info (item, value) values ('m_dokusei', '2026.12.21');
 drop table if exists m_dokusei;
 create table m_dokusei (ippanmei varchar, nai varchar, yoto varchar, biko varchar, ojas varchar, rac varchar, dokusei varchar, adi varchar, arfd varchar, wqs varchar, eqs varchar, hatsutoroku varchar, jogai varchar);
 begin transaction;
@@ -27,7 +27,7 @@ insert into m_dokusei values ('ƒGƒgƒLƒTƒ][ƒ‹','Etoxazole','’',NULL,NULL,'I-10B
 insert into m_dokusei values ('ƒGƒgƒtƒFƒ“ƒvƒƒbƒNƒX','Etofenprox','’',NULL,NULL,'I-3A','•','0.031','1','0.082','0.67','1987.04.13',NULL);
 insert into m_dokusei values ('ƒGƒ}ƒƒNƒ`ƒ“ˆÀ‘§_‰–','Emamectine-benzoate','’',NULL,NULL,'I-6','Œ€','0.0005','0.015',NULL,'0.096','1997.12.22','2%•');
 insert into m_dokusei values ('‰–_ƒŒƒoƒ~ƒ][ƒ‹','Levamisole hydrochloride','’',NULL,NULL,'-','Œ€',NULL,NULL,'-','-','1986.02.07','ƒŒƒoƒ~ƒ][ƒ‹‚Æ‚µ‚Ä6.8%•');
-insert into m_dokusei values ('ƒIƒLƒTƒ]ƒXƒ‹ƒtƒBƒ‹','Oxazosulfyl ','’',NULL,NULL,'I-UN','•','0.05','0.25','0.1','3.6','2021.03.26',NULL);
+insert into m_dokusei values ('ƒIƒLƒTƒ]ƒXƒ‹ƒtƒBƒ‹','Oxazosulfyl ','’',NULL,NULL,'I-37','•','0.05','0.25','0.1','3.6','2021.03.26',NULL);
 insert into m_dokusei values ('ƒIƒLƒTƒ~ƒ‹','Oxamyl','’',NULL,NULL,'I-1A','“Å','0.02',NULL,NULL,'32','1981.03.19','0.8%Œ€');
 insert into m_dokusei values ('ƒIƒŒƒCƒ“_ƒiƒgƒŠƒEƒ€','Sodium Oleate','’',NULL,NULL,'-','•','-','-',NULL,'2300','1992.12.22',NULL);
 insert into m_dokusei values ('ƒIƒ“ƒVƒcƒcƒ„ƒRƒoƒ`','Encarsia formosa Gahan','’','“V','›','-(¶)','-','-','-','-','-','1995.03.10',NULL);
@@ -67,6 +67,7 @@ insert into m_dokusei values ('ƒVƒƒ}ƒWƒ“','Cyromazine','’',NULL,NULL,'I-17','•
 insert into m_dokusei values ('ƒWƒ“ƒvƒƒsƒŠƒ_ƒY','Dimpropyridaz','’',NULL,NULL,'I-36','•','0.21','1.2','0.55','3000','2026.01.14',NULL);
 insert into m_dokusei values ('ƒXƒsƒlƒgƒ‰ƒ€','Spinetoram','’',NULL,NULL,'I-5','•','0.024','-','0.063','0.023','2011.03.29',NULL);
 insert into m_dokusei values ('ƒXƒsƒmƒTƒh','Spinosad','’',NULL,'›','I-5','•','0.024','-','0.063','3.2','1999.04.19',NULL);
+insert into m_dokusei values ('ƒXƒsƒƒsƒWƒIƒ“','spiropidion','’',NULL,NULL,'I-23','•','0.047','    0.3 (0.1)','0.12','56','2026.09.10',NULL);
 insert into m_dokusei values ('ƒXƒsƒƒWƒNƒƒtƒFƒ“','Spirodiclofen','’',NULL,NULL,'I-23','•','0.013','-','0.034','100','2003.08.28',NULL);
 insert into m_dokusei values ('ƒXƒsƒƒeƒgƒ‰ƒ}ƒg','Spirotetramat','’',NULL,NULL,'I-23','•','0.12','1','0.31','240','2012.12.28',NULL);
 insert into m_dokusei values ('ƒXƒsƒƒƒVƒtƒFƒ“','Spiromesifen','’',NULL,NULL,'I-23','•','0.022',NULL,'0.058','9.2','2007.12.28',NULL);
@@ -85,7 +86,6 @@ insert into m_dokusei values ('ƒ`ƒƒƒnƒ}ƒLè÷—±•aƒEƒCƒ‹ƒX','Homona magnanima granu
 insert into m_dokusei values ('ƒ`ƒƒƒoƒ‰ƒAƒuƒ‰ƒRƒoƒ`','Aphelinus asychis Walker','’','“V','›','-(¶)','-','-','-','-','-','2009.12.16',NULL);
 insert into m_dokusei values ('’²‡–û','Edible blended oil (Safflower oil, cottonseed oil)','’',NULL,'›','-','•','-','-','-','-','2010.10.27',NULL);
 insert into m_dokusei values ('ƒ`ƒŠƒJƒuƒŠƒ_ƒj','Phytoseiulus persimilis Athias-Henriot','’','“V','›','-(¶)','-','-','-','-','-','1995.03.10',NULL);
-insert into m_dokusei values ('ƒeƒgƒ‰ƒWƒzƒ“','Tetradifon','’',NULL,NULL,'I-12D','•','0.013','-','0.034','6','1957.03.18',NULL);
 insert into m_dokusei values ('ƒeƒgƒ‰ƒjƒŠƒvƒ[ƒ‹','Tetraniliprole','’',NULL,NULL,'I-28','•','0.88','-','2.3','17','2020.01.29',NULL);
 insert into m_dokusei values ('ƒeƒuƒtƒFƒmƒWƒh','Tebufenozide','’',NULL,NULL,'I-18','•','0.016','-','0.042','83','1994.04.08',NULL);
 insert into m_dokusei values ('ƒeƒuƒtƒFƒ“ƒsƒ‰ƒh','Tebufenpyrad','’',NULL,NULL,'I-21A','Œ€','0.0082','0.15','0.021','1.8','1993.04.28',NULL);
@@ -125,7 +125,6 @@ insert into m_dokusei values ('ƒuƒvƒƒtƒFƒWƒ“','Buprofezin','’',NULL,NULL,'I-16
 insert into m_dokusei values ('ƒtƒ‹ƒGƒ“ƒXƒ‹ƒzƒ“','Fluensulfone','’',NULL,NULL,'-','•','0.014','0.33','0.037','43','2017.04.11',NULL);
 insert into m_dokusei values ('ƒtƒ‹ƒLƒTƒƒ^ƒ~ƒh','fluxametamide','’',NULL,NULL,'I-30','•','0.0085','-','0.022','3.9','2019.01.22',NULL);
 insert into m_dokusei values ('ƒtƒ‹ƒVƒgƒŠƒl[ƒg','Flucythrinate','’',NULL,NULL,'I-3A','Œ€','0.0125',NULL,NULL,'0.0055','1986.10.28',NULL);
-insert into m_dokusei values ('ƒtƒ‹ƒoƒŠƒl[ƒg','Fluvalinate','’',NULL,NULL,'I-3A','Œ€','0.005','0.06','0.01','0.18','1987.04.13','5%•');
 insert into m_dokusei values ('ƒtƒ‹ƒsƒ‰ƒWƒtƒƒ“','Flupyradifurone','’',NULL,NULL,'I-4D','•','0.031','0.35','0.082','6.1','2015.12.22',NULL);
 insert into m_dokusei values ('ƒtƒ‹ƒsƒŠƒ~ƒ“','Flupyrimin','’',NULL,NULL,'I-4F','•','0.011','0.08','0.029','9.9','2019.06.27',NULL);
 insert into m_dokusei values ('ƒtƒ‹ƒtƒFƒmƒNƒXƒƒ“','Flufenoxuron','’',NULL,NULL,'I-15','•','0.037','-','0.098','0.017','1993.11.08',NULL);
@@ -142,7 +141,7 @@ insert into m_dokusei values ('ƒyƒ‹ƒƒgƒŠƒ“','Permethrin','’',NULL,NULL,'I-3A',
 insert into m_dokusei values ('ƒxƒ“ƒYƒsƒŠƒ‚ƒLƒTƒ“','Benzpyrimoxan','’',NULL,NULL,'I-UN','•','0.026','0.1','0.069','220','2020.09.14',NULL);
 insert into m_dokusei values ('ƒxƒ“ƒtƒ‰ƒJƒ‹ƒu','Benfuracarb','’',NULL,NULL,'I-1A','Œ€','0.0089','0.0092','0.023','0.99','1986.10.28','6%•');
 insert into m_dokusei values ('ƒ{[ƒxƒŠƒA ƒoƒVƒA[ƒi','Beauveria bassiana (Balsamo) Vuillemin','’','”÷','›','I-UNF','-','-','-','-','-','2002.11.12',NULL);
-insert into m_dokusei values ('ƒ{[ƒxƒŠƒA ƒuƒƒ“ƒjƒAƒeƒB','Beauveria brongniartii (Sacc.) Petch','’','”÷','›','-','-','-','-','-','-','1995.11.17',NULL);
+insert into m_dokusei values ('ƒ{[ƒxƒŠƒA ƒuƒƒ“ƒjƒAƒeƒB','Beauveria brongniartii (Sacc.) Petch','’','”÷','›','I-UNF','-','-','-','-','-','1995.11.17',NULL);
 insert into m_dokusei values ('ƒzƒXƒ`ƒAƒ[[ƒg','Fosthiazate','’',NULL,NULL,'I-1B','Œ€','0.002','0.007 (0.002)','0.005','23','1992.04.01','1.5%•');
 insert into m_dokusei values ('ƒ|ƒŠƒOƒŠƒZƒŠƒ“‰–b_ƒGƒXƒeƒ‹','Polyglycerol esters of fatty acid','’',NULL,NULL,'-','•','-','-','-','-','2015.11.25',NULL);
 insert into m_dokusei values ('ƒ}ƒVƒ“–û','Petroleum oil','’',NULL,'›','I-UNM','•','-','-',NULL,NULL,'1948.10.20',NULL);
@@ -200,8 +199,8 @@ insert into m_dokusei values ('ƒLƒƒƒvƒ^ƒ“','Captan','‹Û',NULL,NULL,'F-M4','•','
 insert into m_dokusei values ('‹à‘®‹â','Silver','‹Û',NULL,NULL,'-','•','-','-','-','-','2002.11.12',NULL);
 insert into m_dokusei values ('ƒNƒŒƒ\ƒLƒVƒ€ƒƒ`ƒ‹','Kresoxim-methyl','‹Û',NULL,NULL,'F-11','•','0.36',NULL,'0.95','16','1997.12.22',NULL);
 insert into m_dokusei values ('‚­‚ñ‰tö—¯|_','Distilled liquid smoke flavouring acetic acid','‹Û',NULL,NULL,'-','•','-','-','-','-','2023.03.23',NULL);
-insert into m_dokusei values ('ƒRƒjƒIƒ`ƒŠƒEƒ€ ƒ~ƒjƒ^ƒ“ƒX','Coniothyrium minitans Campbell','‹Û','”÷','›','F-BM','-','-','-','-',NULL,'2007.06.06',NULL);
-insert into m_dokusei values ('_‰»ˆŸ‰”','Zinc oxide','‹Û',NULL,NULL,'-','•','-','-','-','15','2023.11.22',NULL);
+insert into m_dokusei values ('ƒRƒjƒIƒ`ƒŠƒEƒ€ ƒ~ƒjƒ^ƒ“ƒX','Coniothyrium minitans Campbell','‹Û','”÷','›','F-BM2','-','-','-','-',NULL,'2007.06.06',NULL);
+insert into m_dokusei values ('_‰»ˆŸ‰”','Zinc oxide','‹Û',NULL,NULL,'F-M13','•','-','-','-','15','2023.11.22',NULL);
 insert into m_dokusei values ('ƒVƒAƒ]ƒtƒ@ƒ~ƒh','cyazofamid','‹Û',NULL,NULL,'F-21','•','0.17','-','0.45','8.8','2001.04.26',NULL);
 insert into m_dokusei values ('ƒVƒCƒ^ƒP‹Û…‘Ì’Šo•¨','Extract of Lentinus edodes mycelia','‹Û',NULL,'›','-(¶)','•','-','-',NULL,'-','1983.08.29',NULL);
 insert into m_dokusei values ('ƒWƒGƒgƒtƒFƒ“ƒJƒ‹ƒu','Diethofencarb','‹Û',NULL,NULL,'F-10','•','0.42','2','1.1','980','1990.11.07',NULL);
@@ -225,7 +224,7 @@ insert into m_dokusei values ('ƒXƒgƒŒƒvƒgƒ}ƒCƒVƒ“','Streptomycin','‹Û',NULL,NULL
 insert into m_dokusei values ('ƒZƒ_ƒLƒTƒ“','sedaxane','‹Û',NULL,NULL,'F-7','•','0.11','0.3','-','-','2023.04.26',NULL);
 insert into m_dokusei values ('ÎŠD—°‰©‡Ü','Calcium polysulfide','‹Û',NULL,'›','F-M2','•',NULL,NULL,NULL,'240','1948.10.20',NULL);
 insert into m_dokusei values ('ƒ_ƒ]ƒƒbƒg','Dazomet','‹Û',NULL,NULL,'-','Œ€','0.004','0.1','0.01','610','1978.07.14',NULL);
-insert into m_dokusei values ('ƒ^ƒ‰ƒƒ}ƒCƒZƒX ƒtƒ‰ƒoƒX','Talaromyces flavus (Kl?cker) Stolk & Samson','‹Û','”÷','›','F-BM','-','-','-','-','-','2001.07.12',NULL);
+insert into m_dokusei values ('ƒ^ƒ‰ƒƒ}ƒCƒZƒX ƒtƒ‰ƒoƒX','Talaromyces flavus (Kl?cker) Stolk & Samson','‹Û','”÷','›','F-BM2','-','-','-','-','-','2001.07.12',NULL);
 insert into m_dokusei values ('’Y_…‘fƒJƒŠƒEƒ€','Potassium hydrogencarbonate','‹Û',NULL,'›','F-NC','•','-','-',NULL,'-','1993.05.19',NULL);
 insert into m_dokusei values ('’Y_…‘fƒiƒgƒŠƒEƒ€','Sodium bicarbonate','‹Û',NULL,'›','F-NC','•','-','-',NULL,'-','1993.12.01',NULL);
 insert into m_dokusei values ('ƒ`ƒAƒWƒjƒ‹','Tiadinil','‹Û',NULL,NULL,'F-P3','•','0.04','1.5','0.1','160','2003.04.11',NULL);
@@ -235,7 +234,7 @@ insert into m_dokusei values ('ƒ`ƒtƒ‹ƒUƒ~ƒh','Thifluzamide','‹Û',NULL,NULL,'F-7'
 insert into m_dokusei values ('ƒeƒgƒ‰ƒRƒiƒ][ƒ‹','Tetraconazole','‹Û',NULL,NULL,'F-3','•','0.004','0.05','0.01','280','1998.08.31',NULL);
 insert into m_dokusei values ('ƒeƒuƒRƒiƒ][ƒ‹','Tebuconazole','‹Û',NULL,NULL,'F-3','•','0.029','0.3','0.077','260','1995.11.28',NULL);
 insert into m_dokusei values ('ƒeƒuƒtƒƒLƒ“','Tebufloquin','‹Û',NULL,NULL,'F-U16','•','0.041',NULL,'0.1','76','2013.03.12',NULL);
-insert into m_dokusei values ('ƒgƒŠƒRƒfƒ‹ƒ} ƒAƒgƒƒrƒŠƒf','Trichoderma atroviride','‹Û','”÷','›','F-BM','-','-','-','-','-','2003.01.28',NULL);
+insert into m_dokusei values ('ƒgƒŠƒRƒfƒ‹ƒ} ƒAƒgƒƒrƒŠƒf','Trichoderma atroviride','‹Û','”÷','›','F-BM2','-','-','-','-','-','2003.01.28',NULL);
 insert into m_dokusei values ('ƒgƒŠƒVƒNƒ‰ƒ][ƒ‹','Tricyclazole','‹Û',NULL,NULL,'F-16.1','Œ€','0.05',NULL,'0.1','2100','1981.11.05','8%•');
 insert into m_dokusei values ('ƒgƒŠƒ`ƒRƒiƒ][ƒ‹','Triticonazole','‹Û',NULL,NULL,'F-3','•','0.05',NULL,'0.1','750','2017.04.26',NULL);
 insert into m_dokusei values ('ƒgƒŠƒtƒ‹ƒ~ƒ][ƒ‹','Triflumizole','‹Û',NULL,NULL,'F-3','•','0.015','0.25','0.039','86','1986.04.14',NULL);
@@ -244,16 +243,16 @@ insert into m_dokusei values ('ƒgƒŠƒzƒŠƒ“','Triforine','‹Û',NULL,NULL,'F-3','•'
 insert into m_dokusei values ('ƒgƒ‹ƒNƒƒzƒXƒƒ`ƒ‹','Tolclofos-methyl','‹Û',NULL,NULL,'F-14','•','0.064','0.13','0.17','93','1984.05.09',NULL);
 insert into m_dokusei values ('ƒgƒ‹ƒvƒƒJƒ‹ƒu','Tolprocarb','‹Û',NULL,NULL,'F-16.3','•','0.2','-','0.53','1800','2015.09.18',NULL);
 insert into m_dokusei values ('ƒmƒjƒ‹ƒtƒFƒm[ƒ‹ƒXƒ‹ƒzƒ“_“º','Nonylphenol sulfonic acid copper (II) salt','‹Û',NULL,NULL,'F-M1','•','0.21',NULL,NULL,NULL,'1973.03.31',NULL);
-insert into m_dokusei values ('ƒoƒ`ƒ‹ƒX ƒAƒ~ƒƒŠƒNƒGƒtƒ@ƒVƒGƒ“ƒX','Bacillus amyloliquefaciens','‹Û','”÷','›','F-BM','-','-','-','-','-','2014.05.28',NULL);
-insert into m_dokusei values ('ƒoƒ`ƒ‹ƒX ƒYƒuƒ`ƒŠƒX','Bacillus subtilis','‹Û','”÷','›','F-BM','-','-','-','-','-','1998.12.09',NULL);
-insert into m_dokusei values ('”­‰èƒXƒC[ƒgƒ‹[ƒsƒ“’Šo‚½‚ñ‚Ï‚­¿','BLAD','‹Û',NULL,NULL,'F-BM','-','-','-','-','2000','2025.03.26',NULL);
+insert into m_dokusei values ('ƒoƒ`ƒ‹ƒX ƒAƒ~ƒƒŠƒNƒGƒtƒ@ƒVƒGƒ“ƒX','Bacillus amyloliquefaciens','‹Û','”÷','›','F-BM2','-','-','-','-','-','2014.05.28',NULL);
+insert into m_dokusei values ('ƒoƒ`ƒ‹ƒX ƒYƒuƒ`ƒŠƒX','Bacillus subtilis','‹Û','”÷','›','F-BM2','-','-','-','-','-','1998.12.09',NULL);
+insert into m_dokusei values ('”­‰èƒXƒC[ƒgƒ‹[ƒsƒ“’Šo‚½‚ñ‚Ï‚­¿','BLAD','‹Û',NULL,NULL,'F-BM1','-','-','-','-','2000','2025.03.26',NULL);
 insert into m_dokusei values ('ƒoƒŠƒ_ƒ}ƒCƒVƒ“','Validamycin','‹Û',NULL,NULL,'F-U18','•','0.36','3.2','0.95','10000','1972.05.02',NULL);
 insert into m_dokusei values ('ƒsƒJƒ‹ƒuƒgƒ‰ƒ]ƒNƒX','Picarbutrazox','‹Û',NULL,NULL,'F-U17','•','0.023','-','0.061','34','2017.01.20',NULL);
 insert into m_dokusei values ('ƒsƒRƒLƒVƒXƒgƒƒrƒ“','Picoxystrobin','‹Û',NULL,NULL,'F-11','•','0.046','0.2','0.12','2.2','2016.06.07',NULL);
 insert into m_dokusei values ('ƒsƒWƒtƒ‹ƒƒgƒtƒFƒ“','Pydiflumetofen','‹Û',NULL,NULL,'F-7','•','0.099','0.3','0.26','33','2020.11.16',NULL);
 insert into m_dokusei values ('ƒqƒhƒƒLƒVƒCƒ\ƒLƒTƒ][ƒ‹','Hymexazol','‹Û',NULL,NULL,'F-32','•','0.05',NULL,NULL,'2800','1970.03.07',NULL);
 insert into m_dokusei values ('ƒqƒhƒƒLƒVƒCƒ\ƒLƒTƒ][ƒ‹ƒJƒŠƒEƒ€‰–','Hymexazol-potassium ','‹Û',NULL,NULL,'F-32','•',NULL,NULL,NULL,NULL,'1969.08.26',NULL);
-insert into m_dokusei values ('”ñ•aŒ´«ƒŠƒ]ƒrƒEƒ€ƒrƒeƒBƒX','Rhizobium vitis strain ARK-1','‹Û','”÷','›',NULL,'-','-','-',NULL,NULL,'2025.03.26',NULL);
+insert into m_dokusei values ('”ñ•aŒ´«ƒŠƒ]ƒrƒEƒ€ƒrƒeƒBƒX','Rhizobium vitis strain ARK-1','‹Û','”÷','›','F-BM2','-','-','-',NULL,NULL,'2025.03.26',NULL);
 insert into m_dokusei values ('ƒsƒ‰ƒNƒƒXƒgƒƒrƒ“','Pyraclostrobin','‹Û',NULL,NULL,'F-11','Œ€','0.034','0.05','0.09','0.6','2006.09.25','6.8%•');
 insert into m_dokusei values ('ƒsƒ‰ƒWƒtƒ‹ƒ~ƒh','Pyraziflumid','‹Û',NULL,NULL,'F-7','•','0.021','1.6','0.055','160','2017.11.29',NULL);
 insert into m_dokusei values ('ƒsƒŠƒIƒtƒFƒmƒ“','Pyriofenone','‹Û',NULL,NULL,'F-50','•','0.091','-','0.24','130','2013.10.22',NULL);
@@ -352,7 +351,7 @@ insert into m_dokusei values ('ƒOƒ‹ƒzƒVƒl[ƒgPƒiƒgƒŠƒEƒ€‰–','Glufosinate-P-sodiu
 insert into m_dokusei values ('ƒNƒŒƒgƒWƒ€','Clethodim','‘',NULL,NULL,'H-1','•','0.01','1','0.02','2400','1998.04.24',NULL);
 insert into m_dokusei values ('ƒNƒƒƒvƒƒbƒv','Clomeprop','‘',NULL,NULL,'H-4','•','0.0062',NULL,'0.016','36','1988.03.24',NULL);
 insert into m_dokusei values ('ƒNƒƒŠƒ€ƒƒ“ƒGƒ`ƒ‹','Chlorimuron-ethyl','‘',NULL,NULL,'H-2','•','0.09',NULL,'0.2','3.7','2009.02.18',NULL);
-insert into m_dokusei values ('ƒVƒAƒiƒWƒ“','Cyanazine','‘',NULL,NULL,'H-5','Œ€','0.00053','0.045','0.0014','29','1983.03.29','50%•');
+insert into m_dokusei values ('ƒVƒAƒiƒWƒ“','Cyanazine','‘',NULL,NULL,'H-5','Œ€','0.00053','0.045','0.0014','2.9','1983.03.29','50%•');
 insert into m_dokusei values ('ƒVƒAƒ“_‰–','Sodium cyanate','‘',NULL,NULL,'-','•','-','-',NULL,'2100','1957.03.30',NULL);
 insert into m_dokusei values ('ƒVƒNƒƒXƒ‹ƒtƒ@ƒ€ƒƒ“','Cyclosulfamuron','‘',NULL,NULL,'H-2','•','0.03',NULL,NULL,'3.5','1997.08.29',NULL);
 insert into m_dokusei values ('ƒVƒNƒƒsƒ‰ƒjƒ‹','Cyclopyranil','‘',NULL,NULL,NULL,'•','0.06','0.6','0.1','0.57','2026.03.30',NULL);
@@ -451,7 +450,7 @@ insert into m_dokusei values ('ƒ‰ƒ“ƒRƒgƒŠƒIƒ“ƒiƒgƒŠƒEƒ€‰–','Lancotrione sodium',
 insert into m_dokusei values ('ƒŠƒjƒ…ƒƒ“','Linuron','‘',NULL,NULL,'H-5','•','0.0077',NULL,NULL,'35','1964.06.13',NULL);
 insert into m_dokusei values ('ƒŠƒ€ƒXƒ‹ƒtƒƒ“','Rimsulfuron','‘',NULL,NULL,'H-2','•',NULL,NULL,NULL,'980','1996.07.30',NULL);
 insert into m_dokusei values ('ƒŒƒiƒVƒ‹','Lenacil','‘',NULL,NULL,'H-5','•','0.12',NULL,NULL,'15','1966.09.17',NULL);
-insert into m_dokusei values ('ACN','Quinoclamine','‘',NULL,NULL,'H-0','•','0.0021',NULL,'0.0055','6.3','1968.06.25',NULL);
+insert into m_dokusei values ('ACN','Quinoclamine','‘',NULL,NULL,'H-0','•','0.0021','0.1 (0.016)','0.0055','6.3','1968.06.25',NULL);
 insert into m_dokusei values ('d-ƒŠƒ‚ƒlƒ“','D-Limonene','‘',NULL,NULL,'-','•','-','-','-','70','2012.04.25',NULL);
 insert into m_dokusei values ('DBN','Dichlobenil','‘',NULL,NULL,'H-29','•','0.01',NULL,'0.02','150','1963.01.23',NULL);
 insert into m_dokusei values ('DCBN','Chlorthiamid','‘',NULL,NULL,'H-29','•','-','-','0.053','4100','1964.05.18',NULL);
