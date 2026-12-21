@@ -90,7 +90,7 @@ async function searchCrop() {
 	const cropColsSql = crops
 		.map((crop, i) => `gn_concat(' | ', if(target_crop = '${crop}', ${currentListing}, '')) as ${cropColNames[i]}`)
 		.join(',\n\t\t\t');
-	const planting = "jiki REGEXP '[播は]種|([定移]植|[作植]付)(?!直?後)' AND jiki NOT REGEXP '(収穫|刈取)(?!後)'";
+	const planting = "jiki REGEXP '[播は]種|育苗|([定移]植|[作植]付)(?!直?後)' AND jiki NOT REGEXP '(収穫|刈取)(?!後)'";
 
 	const sql = `
 		with t_sakumotsu as (
