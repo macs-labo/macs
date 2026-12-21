@@ -1622,16 +1622,22 @@ function toggleVarEditor(sw = '') {
 // ツールバー UI 更新
 function updateToolbarState(cm) {
 	// 共通ボタンの設定
-	if (cm.btnSave) cm.btnSave.classList.toggle('disabled', cm.isEmpty());
-	if (cm.btnSaveAs) cm.btnSaveAs.classList.toggle('disabled', cm.isEmpty());
-	if (cm.btnClear) cm.btnClear.classList.toggle('disabled', cm.isEmpty());
-	if (cm.btnUndo) cm.btnUndo.classList.toggle('disabled', !cm.isEdited());
-	if (cm.btnRedo) cm.btnRedo.classList.toggle('disabled', !cm.canRedo());
-	if (cm.btnFind) cm.btnFind.classList.toggle('disabled', cm.isEmpty());
-	if (cm.btnExec) {
-		cm.btnExec.classList.toggle('disabled', sqlEditor.isEmpty());
+	cm.btnSave?.classList.toggle('disabled', cm.isEmpty());
+	cm.btnSaveAs?.classList.toggle('disabled', cm.isEmpty());
+	cm.btnClear?.classList.toggle('disabled', cm.isEmpty());
+	cm.btnUndo?.classList.toggle('disabled', !cm.isEdited());
+	cm.btnRedo?.classList.toggle('disabled', !cm.canRedo());
+	cm.btnFind?.classList.toggle('disabled', cm.isEmpty());
+
+	// 実行ボタンの有効・無効を sqlEditor の空判定に同期（両方のエディタに適用）
+	const isSqlEmpty = sqlEditor.isEmpty();
+	sqlEditor?.btnExec?.classList.toggle('disabled', isSqlEmpty);
+	varEditor?.btnExec?.classList.toggle('disabled', isSqlEmpty);
+
+	// sqlEditor が編集された場合のみ自動保存データを削除して復元アイコンを隠す
+	if (cm === sqlEditor && sqlEditor.isEdited()) {
 		const autoSaved = document.getElementById('autoSaved');
-		if (cm.isEdited() && !autoSaved.classList.contains('hidden')) {
+		if (autoSaved && !autoSaved.classList.contains('hidden')) {
 			localStorage.removeItem('sqlText');
 			localStorage.removeItem('varText');
 			autoSaved.classList.add('hidden');
