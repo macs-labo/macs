@@ -1,4 +1,4 @@
-const CACHE_NAME = 'acfinder-assets-v6.67'; // バージョンを上げる
+const CACHE_NAME = 'acfinder-assets-v6.67r2'; // バージョンを上げる
 const ASSETS_TO_CACHE = [
 	'./custom.js',
 	'./header.js',
