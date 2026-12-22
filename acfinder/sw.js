@@ -1,5 +1,24 @@
-const CACHE_NAME = 'acfinder-assets-v6.66'; // バージョンを上げる
+const CACHE_NAME = 'acfinder-assets-v6.67'; // バージョンを上げる
 const ASSETS_TO_CACHE = [
+	'./custom.js',
+	'./header.js',
+	'./loader.js',
+	'./table.js',
+	'./crop.js',
+	'./pest.js',
+	'./chem.js',
+	'./filer.js',
+	'./theme.js',
+	'./pestplan.js',
+	'./common.css',
+	'./loader.css',
+	'./table.css',
+	'./crop.css',
+	'./filer.css',
+	'./editor.css',
+	'./pestplan.css',
+	'./icons.svg',
+	'./init_create_view.sql',
 	'./',
 	'./index.html',
 	'./crop.html',
@@ -21,30 +40,11 @@ const ASSETS_TO_CACHE = [
 	'./mob-pa-rec.html',
 	'./mob-feedrice.html',
 	'./stdsql.zip',
-	'./custom.js',
-	'./header.js',
-	'./loader.js',
-	'./table.js',
-	'./crop.js',
-	'./pest.js',
-	'./chem.js',
-	'./filer.js',
-	'./theme.js',
-	'./pestplan.js',
-	'./common.css',
-	'./loader.css',
-	'./table.css',
-	'./crop.css',
-	'./filer.css',
-	'./editor.css',
-	'./pestplan.css',
-	'./icons.svg',
-	'./init_create_view.sql',
+	'./previews/preview.js',
+	'./previews/preview.css',
 	'./previews/preview.html',
 	'./previews/autosize.html',
 	'./previews/resizable.html',
-	'./previews/preview.js',
-	'./previews/preview.css',
 	'./manifest.json',
 	'../android-chrome-192x192.png',
 	'../apple-touch-icon-180x180.png',
@@ -78,29 +78,34 @@ const ASSETS_TO_CACHE = [
 	'https://cdn.jsdelivr.net/npm/swiper@12.1.4/swiper-bundle.min.css'
 ];
 
+// install イベントリスナー
 self.addEventListener('install', (event) => {
-	// addAll は一つでも失敗すると全体が失敗するため、個別に add してエラーを許容する構成に変更
 	event.waitUntil(
 		caches.open(CACHE_NAME).then((cache) => {
-			return Promise.allSettled(
+			return Promise.all(
 				ASSETS_TO_CACHE.map(async (url) => {
-					try {
-						// cache: 'reload' を指定することで、ブラウザキャッシュを無視して最新を強制取得
-						const response = await fetch(url, { cache: 'reload' });
-						if (response.ok) {
-							return await cache.put(url, response);
-						}
-					} catch (err) {
-						console.error(`[SW] Failed to cache: ${url}`, err);
+					const response = await fetch(url, { cache: 'reload' });
+					if (response.ok) {
+						return await cache.put(url, response);
 					}
-				}) // map の終了
+					// custom.js が存在しない（404）場合はエラーにせずスキップ
+					if (url === './custom.js' && response.status === 404) {
+						console.log('[SW] Optional asset not found (skipped): ./custom.js');
+						return;
+					}
+					throw new Error(`HTTP ${response.status} for ${url}`);
+				})
 			);
-		}).then(() => { // caches.open().then() の終了と次の then
-			console.log('[SW] Install completed (some assets might have failed, check console)');
+		}).then(() => {
+			console.log('[SW] Install completed (all assets cached)');
 			return self.skipWaiting();
+		}).catch(async (err) => {
+			console.error('[SW] Install aborted due to fetch failure:', err);
+			await caches.delete(CACHE_NAME); // 中途半端なキャッシュを破棄
+			throw err; // ブラウザにインストール失敗を伝えて既存SWを維持
 		})
-	); // event.waitUntil() の終了
-}); // addEventListener() の終了
+	);
+});
 
 // Background Sync イベントリスナー
 self.addEventListener('sync', (event) => {
@@ -263,6 +268,34 @@ self.addEventListener('activate', (event) => {
 	);
 });
 
+// セッション管理用の状態変数
+let syncSession = null;
+
+function resetSession() {
+	if (syncSession?.commitTimer) clearTimeout(syncSession.commitTimer);
+	syncSession = null;
+}
+
+// 一定時間（500ms）新規リクエストがなければ全取得完了とみなして一括保存
+function scheduleCommit(session) {
+	if (session.commitTimer) clearTimeout(session.commitTimer);
+	session.commitTimer = setTimeout(async () => {
+		if (session.aborted || session.staged.size === 0) return;
+		try {
+			const cache = await caches.open(CACHE_NAME);
+			for (const [key, res] of session.staged.entries()) {
+				await cache.put(key, res);
+			}
+			console.log(`[SW] Atomic cache updated (${session.staged.size} files)`);
+		} catch (e) {
+			console.error('[SW] Atomic cache commit failed:', e);
+		} finally {
+			if (syncSession === session) syncSession = null;
+		}
+	}, 500);
+}
+
+// fetch イベントリスナー
 self.addEventListener('fetch', (event) => {
 	const url = new URL(event.request.url);
 
@@ -309,10 +342,9 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 
-	// 2. 自サーバーのファイルはネットワーク優先（キャッシュ有無でタイムアウトを最適化）
+	// 2. 自サーバーのファイル（アトミック更新 ＋ 段階タイムアウト）
 	event.respondWith(
 		(async () => {
-			// クエリパラメータを除いた正規化URL
 			const cleanUrl = url.origin + url.pathname;
 			const isDirRoot = cleanUrl === self.registration.scope;
 			const indexUrl = isDirRoot ? new URL('./index.html', self.registration.scope).href : null;
@@ -321,8 +353,43 @@ self.addEventListener('fetch', (event) => {
 				(await caches.match(event.request.url, { ignoreSearch: true })) ||
 				(indexUrl ? await caches.match(indexUrl, { ignoreSearch: true }) : null);
 
-			// キャッシュがあるなら Lie-Fi 対策で短め(2000ms)、無いなら初回取得を優先して長め(8000ms)
-			const timeoutMs = cachedResponse ? 2000 : 8000;
+			const isNavigate = event.request.mode === 'navigate';
+
+			// ページ遷移（最初の1ファイル）のタイミングでセッションを開始
+			if (isNavigate) {
+				resetSession();
+				syncSession = {
+					deadline: Date.now() + 10000, // 全体で最大 10sec
+					aborted: false,
+					hasCache: Boolean(cachedResponse),
+					staged: new Map(),
+					commitTimer: null
+				};
+			}
+
+			const session = syncSession;
+
+			// すでに今回のページ読み込みで1つでも失敗していたら、即座に SW キャッシュを返す
+			if (session?.aborted && cachedResponse) {
+				return cachedResponse;
+			}
+
+			// タイムアウト時間の決定
+			let timeoutMs = 8000;
+			if (session) {
+				const remaining = session.deadline - Date.now();
+				if (remaining <= 0) {
+					// 全体 10sec を超過していたら中止してキャッシュへ
+					session.aborted = true;
+					session.staged.clear();
+					if (cachedResponse) return cachedResponse;
+				}
+				// キャッシュがある場合、最初のファイルは 2000ms、以降は残り時間（最大10000ms）
+				timeoutMs = isNavigate && cachedResponse ? 2000 : remaining;
+			} else if (cachedResponse) {
+				timeoutMs = 2000;
+			}
+
 			const controller = new AbortController();
 			const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -334,25 +401,47 @@ self.addEventListener('fetch', (event) => {
 				});
 				clearTimeout(timeoutId);
 
-				// 正常なレスポンスのみキャッシュを更新
-				if (networkResponse && networkResponse.ok) {
-					const isStaticAsset = ASSETS_TO_CACHE.some(
-						asset => new URL(asset, self.location.href).href === cleanUrl
-					);
-					if (isStaticAsset) {
-						const cache = await caches.open(CACHE_NAME);
-						// クエリを除いた正規URLで保存してキャッシュの重複を防ぐ
-						await cache.put(cleanUrl, networkResponse.clone());
+				const isCustomJs = cleanUrl === new URL('./custom.js', self.location.href).href;
+
+				// custom.js が 404（未設置）の場合は正常扱いとし、他のフェッチを止めない
+				if (isCustomJs && networkResponse.status === 404) {
+					return networkResponse;
+				}
+
+				if (!networkResponse || !networkResponse.ok) {
+					throw new Error(`HTTP ${networkResponse?.status}`);
+				}
+
+				const isStaticAsset = ASSETS_TO_CACHE.some(
+					asset => new URL(asset, self.location.href).href === cleanUrl
+				);
+
+				if (isStaticAsset) {
+					if (session && !session.aborted) {
+						// すぐには書き込まず、ステージングに一時保存
+						session.staged.set(cleanUrl, networkResponse.clone());
 						if (indexUrl) {
-							await cache.put(indexUrl, networkResponse.clone());
+							session.staged.set(indexUrl, networkResponse.clone());
 						}
+						scheduleCommit(session);
+					} else if (!session) {
+						// ナビゲーション外の単発リクエストはそのまま保存
+						const cache = await caches.open(CACHE_NAME);
+						await cache.put(cleanUrl, networkResponse.clone());
 					}
 				}
+
 				return networkResponse;
 			} catch (err) {
 				clearTimeout(timeoutId);
 
-				// タイムアウトまたは通信切断時は SW キャッシュを返す
+				// 1つでも失敗したら以降のフェッチを中止し、ステージングを破棄
+				if (session) {
+					session.aborted = true;
+					session.staged.clear();
+					if (session.commitTimer) clearTimeout(session.commitTimer);
+				}
+
 				if (cachedResponse) {
 					return cachedResponse;
 				}
@@ -361,3 +450,4 @@ self.addEventListener('fetch', (event) => {
 		})()
 	);
 });
+
