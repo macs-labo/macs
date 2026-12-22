@@ -788,10 +788,140 @@ async function getServerTimestamp(serverUrl, timeout = 3000) {
 	return null;
 }
 
-// サーバーからファイルをダウンロード
-async function fetchFile(serverUrl, timeout = 60000, autoClose = true) {
+// バックグラウンドでダウンロード中のタスクを管理（fileName -> AbortController）
+const bgControllers = new Map();
+const bgNotifiedFiles = [];
 
-	const controller = new AbortController();
+// パターンB: バックグラウンド取得中の案内バナー（中止ボタン付き）
+function showBgDownloadingBanner() {
+	const bannerId = 'bg-db-update-banner';
+	const existing = document.getElementById(bannerId);
+	if (existing && existing.dataset.state === 'downloading') return;
+	existing?.remove();
+
+	const banner = document.createElement('div');
+	banner.id = bannerId;
+	banner.dataset.state = 'downloading';
+	banner.style.cssText = [
+		'position: fixed',
+		'bottom: 16px',
+		'right: 16px',
+		'z-index: 10000',
+		'background: #1f3e92',
+		'color: #fff',
+		'padding: 12px 16px',
+		'border-radius: 8px',
+		'box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3)',
+		'font-size: 13px',
+		'line-height: 1.5',
+		'max-width: 340px',
+		'display: flex',
+		'flex-direction: column',
+		'gap: 8px'
+	].join(';');
+
+	banner.innerHTML = `
+		<div>
+			<strong>⏳ 保存DBで起動しました</strong><br>
+			<span style="font-size: 12px; opacity: 0.9;">通信が混雑しているため、裏側で最新データを取得中です...</span>
+		</div>
+		<div style="display: flex; justify-content: flex-end; gap: 8px;">
+			<button type="button" id="bg-banner-abort" style="background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.6); padding: 4px 12px; border-radius: 4px; cursor: pointer;">取得を中止</button>
+		</div>
+	`;
+
+	document.body.appendChild(banner);
+	banner.querySelector('#bg-banner-abort').addEventListener('click', () => {
+		for (const ctrl of bgControllers.values()) {
+			ctrl.abort();
+		}
+		bgControllers.clear();
+		bgNotifiedFiles.length = 0;
+		banner.remove();
+	});
+}
+
+// パターンB完了: バックグラウンド完了通知バナーを表示
+function showBgUpdateCompleteBanner(fileNames) {
+	const bannerId = 'bg-db-update-banner';
+	document.getElementById(bannerId)?.remove();
+
+	const banner = document.createElement('div');
+	banner.id = bannerId;
+	banner.dataset.state = 'completed';
+	banner.style.cssText = [
+		'position: fixed',
+		'bottom: 16px',
+		'right: 16px',
+		'z-index: 10000',
+		'background: #1f3e92',
+		'color: #fff',
+		'padding: 12px 16px',
+		'border-radius: 8px',
+		'box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3)',
+		'font-size: 13px',
+		'line-height: 1.5',
+		'max-width: 340px',
+		'display: flex',
+		'flex-direction: column',
+		'gap: 8px'
+	].join(';');
+
+	banner.innerHTML = `
+		<div>
+			<strong>✅ 最新データベースの取得が完了しました</strong><br>
+			<span style="font-size: 12px; opacity: 0.9;">対象: ${fileNames.join(', ')}<br>次回起動時または再読み込みで反映されます。</span>
+		</div>
+		<div style="display: flex; justify-content: flex-end; gap: 8px;">
+			<button type="button" id="bg-banner-close" style="background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.5); padding: 4px 10px; border-radius: 4px; cursor: pointer;">閉じる</button>
+			<button type="button" id="bg-banner-reload" style="background: #fff; color: #1f3e92; border: none; padding: 4px 12px; border-radius: 4px; font-weight: bold; cursor: pointer;">今すぐ再読込</button>
+		</div>
+	`;
+
+	document.body.appendChild(banner);
+	banner.querySelector('#bg-banner-close').addEventListener('click', () => banner.remove());
+	banner.querySelector('#bg-banner-reload').addEventListener('click', () => location.reload());
+}
+
+// パターンA: 完全オフライン・更新確認不可時の控えめな案内バナー
+function showOfflineFallbackBanner(fileNames) {
+	if (document.getElementById('bg-db-update-banner')) return;
+
+	const banner = document.createElement('div');
+	banner.id = 'bg-db-update-banner';
+	banner.dataset.state = 'offline';
+	banner.style.cssText = [
+		'position: fixed',
+		'bottom: 16px',
+		'right: 16px',
+		'z-index: 10000',
+		'background: #444',
+		'color: #fff',
+		'padding: 10px 14px',
+		'border-radius: 8px',
+		'box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3)',
+		'font-size: 12px',
+		'line-height: 1.5',
+		'max-width: 320px',
+		'display: flex',
+		'align-items: center',
+		'justify-content: space-between',
+		'gap: 12px'
+	].join(';');
+
+	banner.innerHTML = `
+		<span>⚠️ 通信制限のため保存DBを使用中<br><small style="opacity: 0.85;">(${fileNames.join(', ')})</small></span>
+		<button type="button" id="bg-banner-close" style="background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.5); padding: 3px 8px; border-radius: 4px; cursor: pointer; flex-shrink: 0;">閉じる</button>
+	`;
+
+	document.body.appendChild(banner);
+	banner.querySelector('#bg-banner-close').addEventListener('click', () => banner.remove());
+}
+
+// サーバーからファイルをダウンロード
+async function fetchFile(serverUrl, timeout = 60000, autoClose = true, isSilent = () => false, externalController = null) {
+
+	const controller = externalController || new AbortController();
 	const id = setTimeout(() => controller.abort(), timeout);
 
 	try {
@@ -837,10 +967,12 @@ async function fetchFile(serverUrl, timeout = 60000, autoClose = true) {
 								chunkParts.push(value);
 								chunkLoaded += value.length;
 
-								// チャンク内でも受信のたびに全体の進捗率を計算して表示
-								const currentTotalLoaded = loaded + chunkLoaded;
-								const percent = Math.floor((currentTotalLoaded / total) * 100);
-								waiting(true, `ダウンロード中: ${fileName} ${percent}%`);
+								// サイレントモードでなければ進捗率を表示
+								if (!isSilent()) {
+									const currentTotalLoaded = loaded + chunkLoaded;
+									const percent = Math.floor((currentTotalLoaded / total) * 100);
+									waiting(true, `ダウンロード中: ${fileName} ${percent}%`);
+								}
 							}
 
 							chunks.push(...chunkParts);
@@ -866,20 +998,21 @@ async function fetchFile(serverUrl, timeout = 60000, autoClose = true) {
 		}
 
 		// 3. 小さいファイル、Range 非対応、または分割ダウンロードに失敗した場合は通常のストリームダウンロード
-			let response = await fetch(serverUrl, { cache: 'no-store', signal: controller.signal });
-			if (!response.ok) throw new Error(`Failed to download file: ${response.status}`);
+		let response = await fetch(serverUrl, { cache: 'no-store', signal: controller.signal });
+		if (!response.ok) throw new Error(`Failed to download file: ${response.status}`);
 
-			let blob;
-			if (response.body) {
-				const reader = response.body.getReader();
-				const chunks = [];
-				let loaded = 0;
+		let blob;
+		if (response.body) {
+			const reader = response.body.getReader();
+			const chunks = [];
+			let loaded = 0;
 
-				while (true) {
-					const { done, value } = await reader.read();
-					if (done) break;
-					chunks.push(value);
-					loaded += value.length;
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				chunks.push(value);
+				loaded += value.length;
+				if (!isSilent()) {
 					if (total > 0) {
 						const percent = Math.floor((loaded / total) * 100);
 						waiting(true, `ダウンロード中: ${fileName} ${percent}%`);
@@ -887,25 +1020,26 @@ async function fetchFile(serverUrl, timeout = 60000, autoClose = true) {
 						waiting(true, `ダウンロード中: ${fileName} ${(loaded / 1024).toFixed(0)}KB`);
 					}
 				}
-				blob = new Blob(chunks);
-			} else {
-				blob = await response.blob();
 			}
+			blob = new Blob(chunks);
+		} else {
+			blob = await response.blob();
+		}
 
-			// 9バイト問題対策
-			if (blob.size < 22) {
-				const text = await blob.text();
-				throw new Error(`Invalid file content (too small): ${text}`);
-			}
-			return { blob, lastModified: response.headers.get('Last-Modified') };
+		// 9バイト問題対策
+		if (blob.size < 22) {
+			const text = await blob.text();
+			throw new Error(`Invalid file content (too small): ${text}`);
+		}
+		return { blob, lastModified: response.headers.get('Last-Modified') };
 	} catch (error) {
 		if (error.name === 'AbortError') {
-			throw new Error(`ダウンロードがタイムアウトしました (${timeout / 1000}秒)`);
+			throw new Error(`ダウンロードが中止またはタイムアウトしました (${timeout / 1000}秒)`);
 		}
 		throw error;
 	} finally {
 		clearTimeout(id);
-		if (autoClose) waiting(false);
+		if (autoClose && !isSilent()) waiting(false);
 	}
 }
 
@@ -947,7 +1081,7 @@ async function fetchOrLoadFile(db, fileName, serverUrl, autoClose = true) {
 				const storedData = restoreBlob(localFile.blob);
 				if (storedData) {
 					console.log(`[fetchOrLoadFile] Session hit for ${fileName}. Using cache without check (isFallback: ${isFallback})`);
-					return { blob: storedData, fileName, isFallback };
+					return { blob: storedData, fileName, isFallback, isBackground: false };
 				}
 			}
 		} catch (e) {
@@ -968,8 +1102,8 @@ async function fetchOrLoadFile(db, fileName, serverUrl, autoClose = true) {
 		// ローカルファイルが存在しない、または blob プロパティが欠損している場合は「破損・欠損」とみなす
 		isCorrupted = !localFile || !localFile.blob;
 
-		// 有効なキャッシュがある場合はタイムアウトを短く(1s)、なければ長め(3s)に設定
-		const tsTimeout = !isCorrupted ? 1000 : 3000;
+		// 有効なキャッシュがある場合はタイムアウトを短く(2s)、なければ長め(3s)に設定
+		const tsTimeout = !isCorrupted ? 2000 : 3000;
 		let serverTimestamp = null;
 		try {
 			serverTimestamp = await getServerTimestamp(serverUrl, tsTimeout);
@@ -977,13 +1111,13 @@ async function fetchOrLoadFile(db, fileName, serverUrl, autoClose = true) {
 			// タイムスタンプ取得失敗は許容する
 		}
 		
-		// サーバーのタイムスタンプ取得に失敗（タイムアウト含む）し、かつ有効なキャッシュがある場合は即座に返す
+		// サーバーのタイムスタンプ取得に失敗（タイムアウト含む）し、かつ有効なキャッシュがある場合は即座に返す（パターンA）
 		if (serverTimestamp === null && !isCorrupted) {
 			console.log(`[fetchOrLoadFile] Timestamp fetch failed/timed out for ${fileName}. Using existing cache.`);
 			const storedData = restoreBlob(localFile.blob);
 			if (storedData) {
 				sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: true }));
-				return { blob: storedData, fileName, isFallback: true };
+				return { blob: storedData, fileName, isFallback: true, isBackground: false };
 			}
 		}
 
@@ -992,27 +1126,105 @@ async function fetchOrLoadFile(db, fileName, serverUrl, autoClose = true) {
 
 		if (shouldDownload) {
 			console.log(`${fileName} is outdated, missing, or corrupted. Downloading...`);
-			// 有効なキャッシュがある（更新目的）なら 30秒、なければ 60秒
-			const dlTimeout = !isCorrupted ? 30000 : 60000;
-			
-			const result = await fetchFile(serverUrl, dlTimeout, autoClose);
-			const blob = result.blob;
-			const newTimestamp = serverTimestamp || result.lastModified;
 
-			try {
-				await saveFileToDB(db, fileName, blob, newTimestamp); 
-			} catch (e) {
-				console.warn(`Failed to save ${fileName} to IndexedDB:`, e);
+			// キャッシュが無い（初回）場合は、従来通り最大60秒待ってダウンロード
+			if (isCorrupted) {
+				const result = await fetchFile(serverUrl, 60000, autoClose);
+				const blob = result.blob;
+				const newTimestamp = serverTimestamp || result.lastModified;
+				try {
+					await saveFileToDB(db, fileName, blob, newTimestamp);
+				} catch (e) {
+					console.warn(`Failed to save ${fileName} to IndexedDB:`, e);
+				}
+				sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: false }));
+				return { blob, fileName, isFallback: false, isBackground: false };
 			}
-			sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: false }));
-			return { blob, fileName, isFallback: false };
+
+			// --- キャッシュがある場合: 8秒までは起動待ちし、超過したらキャッシュ起動＋裏で継続（パターンB） ---
+			let isBackgroundMode = false;
+			let bgTask = null;
+
+			if (!bgControllers.has(fileName)) {
+				const controller = new AbortController();
+				bgControllers.set(fileName, controller);
+
+				bgTask = (async () => {
+					let savedSuccess = false;
+					try {
+						const result = await fetchFile(serverUrl, 60000, false, () => isBackgroundMode, controller);
+						const newTimestamp = serverTimestamp || result.lastModified;
+						const targetDb = isBackgroundMode ? await openDB('fileCacheDB') : db;
+						try {
+							await saveFileToDB(targetDb, fileName, result.blob, newTimestamp);
+							savedSuccess = true;
+							console.log(`[Background] ${fileName} saved to IndexedDB.`);
+						} finally {
+							if (isBackgroundMode && targetDb) targetDb.close();
+						}
+						return result.blob;
+					} finally {
+						bgControllers.delete(fileName);
+						if (isBackgroundMode) {
+							if (savedSuccess) {
+								sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: false }));
+								bgNotifiedFiles.push(fileName);
+							}
+							// 進行中のバックグラウンド取得がすべて終了したタイミングの処理
+							if (bgControllers.size === 0) {
+								if (bgNotifiedFiles.length > 0) {
+									const completedList = bgNotifiedFiles.splice(0, bgNotifiedFiles.length);
+									showBgUpdateCompleteBanner(completedList);
+								} else {
+									// 全件失敗・中止された場合は「取得中」バナーを消去
+									const banner = document.getElementById('bg-db-update-banner');
+									if (banner && banner.dataset.state === 'downloading') {
+										banner.remove();
+									}
+								}
+							}
+						}
+					}
+				})();
+			}
+
+			if (bgTask) {
+				const FRONTEND_WAIT_MS = 8000; // 表で待つ上限（8秒）
+				let waitTimer;
+				const timeoutPromise = new Promise(resolve => {
+					waitTimer = setTimeout(() => resolve('TIMEOUT'), FRONTEND_WAIT_MS);
+				});
+
+				const raceResult = await Promise.race([
+					bgTask.then(blob => ({ status: 'DONE', blob })),
+					timeoutPromise
+				]);
+				clearTimeout(waitTimer);
+
+				if (raceResult !== 'TIMEOUT' && raceResult.status === 'DONE') {
+					// 8秒以内に完了した場合: 最新データでそのまま起動
+					sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: false }));
+					return { blob: raceResult.blob, fileName, isFallback: false, isBackground: false };
+				}
+
+				// 8秒を超過した場合: サイレントなバックグラウンド継続モードへ移行
+				isBackgroundMode = true;
+				bgTask.catch(err => console.warn(`[Background] Stopped/Failed for ${fileName}:`, err));
+				console.log(`[fetchOrLoadFile] ${fileName} exceeded ${FRONTEND_WAIT_MS}ms. Starting with cache while continuing download in background.`);
+			}
+
+			// 既存キャッシュを使って即座に起動（パターンB）
+			const storedData = restoreBlob(localFile.blob);
+			if (!storedData) throw new Error('Stored data is empty');
+			sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: true }));
+			return { blob: storedData, fileName, isFallback: true, isBackground: true };
 		} else {
 			console.log(`${fileName} is up-to-date. Loading from local.`);
 			const storedData = restoreBlob(localFile.blob);
 			if (!storedData) throw new Error('Stored data is empty');
 
 			sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: false }));
-			return { blob: storedData, fileName, isFallback: false };
+			return { blob: storedData, fileName, isFallback: false, isBackground: false };
 		}
 	} catch (error) {
 		console.warn(`[fetchOrLoadFile] Error for ${fileName}:`, error);
@@ -1023,7 +1235,7 @@ async function fetchOrLoadFile(db, fileName, serverUrl, autoClose = true) {
 			const storedData = restoreBlob(localFile.blob);
 			if (storedData) {
 				sessionStorage.setItem(sessionKey, JSON.stringify({ isFallback: true }));
-				return { blob: storedData, fileName, isFallback: true };
+				return { blob: storedData, fileName, isFallback: true, isBackground: false };
 			}
 		}
 
@@ -2042,10 +2254,14 @@ async function fetchDB(optiondb = '') {
 		await execSQLLoadFromURL('./init_create_view.sql');
 		await setTabViews();
 
-		// キャッシュ利用が発生したファイルがあれば通知
-		const fallbackFiles = results.filter(r => r.isFallback).map(r => r.fileName);
-		if (fallbackFiles.length > 0) {
-			alert(`ネットワーク制限またはタイムアウトにより、以下のファイルの更新確認ができませんでした。キャッシュされているデータを使用します：\n・${fallbackFiles.join('\n・')}\n\n最新のデータではない可能性があります。`);
+		// キャッシュ利用が発生したファイルがあればバナーで案内（alert は廃止）
+		const bgFiles = results.filter(r => r.isBackground);
+		const offlineFallbackFiles = results.filter(r => r.isFallback && !r.isBackground).map(r => r.fileName);
+
+		if (bgFiles.length > 0) {
+			showBgDownloadingBanner();
+		} else if (offlineFallbackFiles.length > 0) {
+			showOfflineFallbackBanner(offlineFallbackFiles);
 		}
 
 		console.log('fetchDB completed.');
