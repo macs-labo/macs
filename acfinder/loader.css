@@ -223,15 +223,6 @@
 	background-color: var(--bg-color);
 }
 
-/* 過去データ選択ダイアログを右上に配置 */
-#release-menu {
-	margin: 0;
-	top: 45px;
-	right: 10px;
-	left: auto;
-	bottom: auto;
-}
-
 .menu-dialog::backdrop {
 	background-color: rgba(0, 0, 0, 0.4);
 }
@@ -285,10 +276,6 @@ p.error {
 	color: var(--text-color);
 }
 
-#release-menu .menu-item-name {
-	line-height: 1.7rem;
-}
-
 .menu-dialog .menu-item-title {
 	font-size: 12px;
 	line-height: 1.0;
@@ -313,6 +300,70 @@ p.error {
 
 .menu-dialog form button {
 	cursor: pointer;
+}
+
+/* 過去データ選択ダイアログを右上に配置 */
+#release-menu {
+	margin: 0;
+	top: 45px;
+	right: 10px;
+	left: auto;
+	bottom: auto;
+}
+
+/* open 属性がある時だけ flex を適用する */
+#release-menu[open] {
+	display: flex;
+	flex-direction: column;
+	max-height: calc(100% - 45px);
+	/* max-height: 80vh; */
+	/* max-height: 80dvh; */
+	overflow: hidden;
+}
+
+/* 閉じるボタン（dialog直下のform）を最下部に固定 */
+#release-menu > form[method="dialog"] {
+	flex-shrink: 0;
+}
+
+/* コンテナを縦並びの flex にし、残り高さをすべて割り当てる */
+#release-menu .menu-container {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0; /* flex子要素内でスクロールを効かせるための必須指定 */
+	overflow: hidden;
+}
+
+/* 「最新版に戻す」項目を上部に固定 */
+#release-menu .menu-item-latest {
+	flex-shrink: 0;
+	border-bottom: 1px solid var(--border-color, #ccc); /* 境界線を明確にする場合 */
+}
+
+/* 過去DBのリスト部分だけをスクロール領域にする */
+#release-menu .menu-list {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	overscroll-behavior: contain; /* スクロール端での背面ページ連動を防止 */
+	margin: 0;
+	padding: 0;
+}
+
+/* モバイル等でタイトルが折り返した際に高さを自動調整 */
+#release-menu .menu-item {
+	height: auto;
+	min-height: 2.5em; /* 1行時の最低限のタップ領域を確保 */
+	padding-top: 8px;
+	padding-bottom: 8px;
+	display: flex;
+	align-items: center;
+}
+
+#release-menu .menu-item-name {
+	white-space: normal; /* 折り返しを許可 */
+	word-break: break-word;
+	line-height: 1.4;
 }
 
 .info-container {

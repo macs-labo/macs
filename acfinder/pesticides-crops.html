@@ -46,6 +46,7 @@
 <script>
 
 let currentListing;
+let currentStage;
 
 async function searchCrop() {
 	const title = document.querySelector('#title');
@@ -83,14 +84,14 @@ async function searchCrop() {
 			seibun5, mid5, keito5, rem5, risk5,
 			kongo, shurui, zaikei, seizaikoka, seizaiojas
 		from t_base
-		where ${cropColNames[i]}
-		group by tsusho, hoho, planting
+		where ${cropColNames[i]}${currentStage}
+		group by tsusho, hoho, growing
 	`).join('\n\t\tunion all\n');
 
 	const cropColsSql = crops
 		.map((crop, i) => `gn_concat(' | ', if(target_crop = '${crop}', ${currentListing}, '')) as ${cropColNames[i]}`)
 		.join(',\n\t\t\t');
-	const planting = "jiki REGEXP '[播は]種|育苗|([定移]植|[作植]付)(?!直?後)' AND jiki NOT REGEXP '(収穫|刈取)(?!後)'";
+	const growing = "jiki regexp '芽後|収穫(前|\d+)日|生育期|発生初?期|肥大期|満開|(?<!(から|～))開花|期間' and jiki not regexp '～出芽前' or ifnull(jiki, '-') = '-'";
 
 	const sql = `
 		with t_sakumotsu as (
@@ -98,7 +99,7 @@ async function searchCrop() {
 			from m_sakumotsu left join sakuhojo using(idsaku)
 		),
 		t_base as (
-			select tv_tsushoTekiyo.*, ${cropColNames.join(', ')}, ${planting} as planting
+			select tv_tsushoTekiyo.*, ${cropColNames.join(', ')}, ${growing} as growing
 			from tv_tsushoTekiyo left join t_sakumotsu using(sakumotsu)
 			where sakumotsu in (${makeCropCondition(crops)}) ${excludeCondition}
 		),
@@ -137,13 +138,21 @@ function handleListingChange(event) {
 	if (tables) searchCrop(); // 検索を実行
 }
 
+function handleStageChange(event) {
+	currentStage = event.target.value;
+	if (tables) searchCrop(); // 検索を実行
+}
+
 // DOM読込完了時の初期設定
 window.addEventListener('DOMContentLoaded', async function() {
 	//データベース読込
 	if (db === null) await fetchDB();
 
-	// currentListing を 表示項目セレクタから取得
+	// currentListing を表示項目セレクタから取得
 	currentListing = document.querySelector('#listing').value;
+
+	// currentStage を使用時期区分セレクタから取得
+	currentStage = document.querySelector('#stage').value;
 
 	// 作物ツリーの生成とイベントハンドラ設定
 	cropManager = await setupCropTree('#cropTree', searchCrop, { showExcluder: true });
@@ -167,6 +176,14 @@ window.addEventListener('DOMContentLoaded', async function() {
 					<option value="'●'" selected>登録有(●)無</option>
 					<option value="d_concat('／',ifnullstr(jiki,'-'),ifnullstr(kaisu,'-'))">使用時期／回数</option>
 					<option value="d_concat('／',ifnullstr(jiki,'-'),ifnullstr(kaisu,'-'),baisu)">使用時期／回数／希釈倍数</option>
+				</select>
+			</div>
+			<div class="selector">
+				<h3>使用時期区分</h3>
+				<select id="stage" onchange="handleStageChange(event)">
+					<option value="">指定なし</option>
+					<option value=" and growing = 1" selected>生育期</option>
+					<option value=" and growing = 0">出芽期／定植期以前</option>
 				</select>
 			</div>
 			<div id="cropTree"></div>
