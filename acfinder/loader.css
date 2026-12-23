@@ -232,6 +232,15 @@
 	bottom: auto;
 }
 
+/* open 属性がある時だけ flex を適用する */
+#release-menu[open] {
+	display: flex;
+	flex-direction: column;
+	max-height: 80vh;
+	max-height: 80dvh;
+	overflow: hidden;
+}
+
 .menu-dialog::backdrop {
 	background-color: rgba(0, 0, 0, 0.4);
 }
