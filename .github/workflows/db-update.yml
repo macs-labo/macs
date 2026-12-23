@@ -87,17 +87,16 @@ jobs:
           cd cron
           [[ "${{ steps.vars.outputs.FORCE_UPDATE }}" == "true" ]] && php .make.acis.php "update=1" || php .make.acis.php
 
-      - name: Commit and Push changes
+      - name: Commit, Tag, and Push changes
         id: commit
         if: ${{ github.event.inputs.sync_mode != 'push_notification_only' }}
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
          
-          # data, cron フォルダ内をすべてステージング
+          # data, cron フォルダ内をすべてステージングして変更有無を判定
           git add data/ cron/
           
-          # 更新チェックを個別に実施
           ACIS_CHANGED=false
           SPEC_CHANGED=false
           
@@ -108,8 +107,55 @@ jobs:
           echo "spec_changed=$SPEC_CHANGED" >> $GITHUB_OUTPUT
 
           if ! git diff --staged --quiet; then
-            git commit -m "Update distribution files and databases [skip ci]"
-            git push origin main
+            TAG=""
+            TITLE=""
+            if [[ "$ACIS_CHANGED" == "true" && -f cron/update.json ]]; then
+              TAG=$(jq -r '.version_tag // empty' cron/update.json)
+              TITLE=$(jq -r '.raw_title // empty' cron/update.json)
+            fi
+
+            # acis.zip 更新時は data/releases.json を更新してステージング
+            if [[ "$ACIS_CHANGED" == "true" && -n "$TAG" && -n "$TITLE" ]]; then
+              TAG="$TAG" TITLE="$TITLE" node -e '
+                const fs = require("fs");
+                const file = "data/releases.json";
+                const list = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+                const tag = process.env.TAG;
+                const name = process.env.TITLE.replace(/^Release\s+/, "");
+                const idx = list.findIndex(item => item.tag === tag);
+                if (idx >= 0) {
+                  list[idx].name = name;
+                } else {
+                  list.unshift({ tag, name });
+                }
+                list.sort((a, b) => b.tag.localeCompare(a.tag));
+                fs.writeFileSync(file, JSON.stringify(list, null, "\t") + "\n");
+              '
+              git add data/releases.json
+            fi
+
+            # 現在の HEAD に同じタグが付いているか確認（同一バージョンの再生成判定）
+            IS_AMEND=false
+            if [[ "$ACIS_CHANGED" == "true" && -n "$TAG" ]]; then
+              if git tag --points-at HEAD | grep -Fxq "$TAG"; then
+                IS_AMEND=true
+              fi
+            fi
+
+            if [[ "$IS_AMEND" == "true" ]]; then
+              echo "Same tag ($TAG) detected at HEAD. Amending previous commit..."
+              git commit --amend -m "Update distribution files and databases ($TAG) [skip ci]"
+              git push --force-with-lease origin main
+            else
+              git commit -m "Update distribution files and databases${TAG:+ ($TAG)} [skip ci]"
+              git push origin main
+            fi
+
+            # タグの作成・更新とプッシュ
+            if [[ "$ACIS_CHANGED" == "true" && -n "$TAG" ]]; then
+              git tag -f "$TAG"
+              git push -f origin "refs/tags/$TAG"
+            fi
           else
             echo "No changes detected"
           fi
@@ -122,31 +168,7 @@ jobs:
           [ -f cron/update.json ] && echo "title=$(jq -r '.raw_title' cron/update.json)" >> $GITHUB_OUTPUT || true
           [ -f cron/update.json ] && echo "date=$(jq -r '.update_date' cron/update.json)" >> $GITHUB_OUTPUT || true
 
-  # 並列ジョブ1: Release の作成（過去データ保存用）
-  create-release:
-    needs: update-db
-    if: needs.update-db.outputs.acis_changed == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout code (for assets)
-        uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.update-db.outputs.tag }}
-          name: ${{ needs.update-db.outputs.title }}
-          body: |
-            自動更新によるデータベースアップデート
-            更新日時: ${{ needs.update-db.outputs.date }}
-          files: data/acis.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # 並列ジョブ2: 通知
+  # 並列ジョブ: 通知
   push-notification:
     needs: update-db
     if: always() && (needs.update-db.result == 'success') && (needs.update-db.outputs.acis_changed == 'true' || needs.update-db.outputs.spec_changed == 'true' || github.event.inputs.sync_mode == 'push_notification_only')
