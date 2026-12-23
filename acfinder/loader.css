@@ -223,24 +223,6 @@
 	background-color: var(--bg-color);
 }
 
-/* 過去データ選択ダイアログを右上に配置 */
-#release-menu {
-	margin: 0;
-	top: 45px;
-	right: 10px;
-	left: auto;
-	bottom: auto;
-}
-
-/* open 属性がある時だけ flex を適用する */
-#release-menu[open] {
-	display: flex;
-	flex-direction: column;
-	max-height: 80vh;
-	max-height: 80dvh;
-	overflow: hidden;
-}
-
 .menu-dialog::backdrop {
 	background-color: rgba(0, 0, 0, 0.4);
 }
@@ -294,10 +276,6 @@ p.error {
 	color: var(--text-color);
 }
 
-#release-menu .menu-item-name {
-	line-height: 1.7rem;
-}
-
 .menu-dialog .menu-item-title {
 	font-size: 12px;
 	line-height: 1.0;
@@ -324,13 +302,23 @@ p.error {
 	cursor: pointer;
 }
 
-/* リリース（過去DB）選択ダイアログのレイアウト調整 */
+/* 過去データ選択ダイアログを右上に配置 */
 #release-menu {
+	margin: 0;
+	top: 45px;
+	right: 10px;
+	left: auto;
+	bottom: auto;
+}
+
+/* open 属性がある時だけ flex を適用する */
+#release-menu[open] {
 	display: flex;
 	flex-direction: column;
-	max-height: 80vh; /* 画面高さの80%以内に収める */
-	max-height: 80dvh; /* モバイルブラウザのアドレスバー考慮 */
-	overflow: hidden; /* ダイアログ全体のスクロールを無効化 */
+	max-height: calc(100% - 45px);
+	/* max-height: 80vh; */
+	/* max-height: 80dvh; */
+	overflow: hidden;
 }
 
 /* 閉じるボタン（dialog直下のform）を最下部に固定 */
