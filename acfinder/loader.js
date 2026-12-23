@@ -2302,10 +2302,10 @@ async function showReleaseDialog() {
 
 		dialog.innerHTML = `
 			<div class="menu-container">
+				<div class="menu-item menu-item-latest">
+					<div class="menu-item-name">🔄 最新版に戻す (キャッシュから復元)</div>
+				</div>
 				<ul class="menu-list">
-					<li class="menu-item menu-item-latest">
-						<div class="menu-item-name">🔄 最新版に戻す (キャッシュから復元)</div>
-					</li>
 					${releases.slice(1).map(rel => `
 						<li class="menu-item"
 							data-tag="${rel.tag}"

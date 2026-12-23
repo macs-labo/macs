@@ -315,6 +315,60 @@ p.error {
 	cursor: pointer;
 }
 
+/* リリース（過去DB）選択ダイアログのレイアウト調整 */
+#release-menu {
+	display: flex;
+	flex-direction: column;
+	max-height: 80vh; /* 画面高さの80%以内に収める */
+	max-height: 80dvh; /* モバイルブラウザのアドレスバー考慮 */
+	overflow: hidden; /* ダイアログ全体のスクロールを無効化 */
+}
+
+/* 閉じるボタン（dialog直下のform）を最下部に固定 */
+#release-menu > form[method="dialog"] {
+	flex-shrink: 0;
+}
+
+/* コンテナを縦並びの flex にし、残り高さをすべて割り当てる */
+#release-menu .menu-container {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0; /* flex子要素内でスクロールを効かせるための必須指定 */
+	overflow: hidden;
+}
+
+/* 「最新版に戻す」項目を上部に固定 */
+#release-menu .menu-item-latest {
+	flex-shrink: 0;
+	border-bottom: 1px solid var(--border-color, #ccc); /* 境界線を明確にする場合 */
+}
+
+/* 過去DBのリスト部分だけをスクロール領域にする */
+#release-menu .menu-list {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	overscroll-behavior: contain; /* スクロール端での背面ページ連動を防止 */
+	margin: 0;
+	padding: 0;
+}
+
+/* モバイル等でタイトルが折り返した際に高さを自動調整 */
+#release-menu .menu-item {
+	height: auto;
+	min-height: 2.5em; /* 1行時の最低限のタップ領域を確保 */
+	padding-top: 8px;
+	padding-bottom: 8px;
+	display: flex;
+	align-items: center;
+}
+
+#release-menu .menu-item-name {
+	white-space: normal; /* 折り返しを許可 */
+	word-break: break-word;
+	line-height: 1.4;
+}
+
 .info-container {
 	padding: 15px;
 	text-align: center;
