@@ -2276,7 +2276,7 @@ async function fetchDB(optiondb = '') {
 	}
 }
 
-// GitHubからリリース一覧を取得してダイアログ表示
+// リポジトリの releases.json から履歴一覧を取得してダイアログ表示
 async function showReleaseDialog() {
 	const dialogId = 'release-menu';
 	let dialog = document.getElementById(dialogId);
@@ -2285,45 +2285,34 @@ async function showReleaseDialog() {
 		dialog = document.createElement('dialog');
 		dialog.id = dialogId;
 		dialog.className = 'menu-dialog';
-		dialog.style.outline = 'none'; // 初回表示時（フォーカス時）の太い外郭線を消す
+		dialog.style.outline = 'none';
 		document.body.appendChild(dialog);
 	}
 
-	dialog.innerHTML = '<div class="menu-container"><p>リリース一覧を取得中...</p></div>';
+	dialog.innerHTML = '<div class="menu-container"><p>バージョン一覧を取得中...</p></div>';
 	dialog.showModal();
 
 	try {
-		// CORSエラー回避のため単純な fetch を使用
-		const response = await fetch('https://api.github.com/repos/macs-labo/macs/releases', {
-			mode: 'cors',
-			credentials: 'omit'
-		});
-		if (!response.ok) throw new Error('リリース一覧の取得に失敗しました。');
+		const response = await fetch(`${datdir}releases.json`, { cache: 'no-cache' });
+		if (!response.ok) throw new Error('バージョン一覧の取得に失敗しました。');
 		const releases = await response.json();
-		// releases を tag ASCII コードの降順にソート
-		releases.sort((a, b) => b.tag_name.localeCompare(a.tag_name));
+
+		// tag の降順にソート
+		releases.sort((a, b) => b.tag.localeCompare(a.tag));
 
 		dialog.innerHTML = `
 			<div class="menu-container">
+				<div class="menu-item menu-item-latest">
+					<div class="menu-item-name">🔄 最新版に戻す (キャッシュから復元)</div>
+				</div>
 				<ul class="menu-list">
-					<li class="menu-item menu-item-latest">
-						<div class="menu-item-name">🔄 最新版に戻す (キャッシュから復元)</div>
-					</li>
 					${releases.slice(1).map(rel => `
-						${(() => {
-							const acisAsset = rel.assets.find(asset => asset.name === 'acis.zip');
-							if (!acisAsset) return ''; // acis.zip が含まれないリリースはスキップ
-							return `
 						<li class="menu-item"
-							data-tag="${rel.tag_name}"
-							data-asset-url="${acisAsset.url}"
-							data-release-name="${rel.name.replace('Release ', '')}"
+							data-tag="${rel.tag}"
+							data-release-name="${rel.name}"
 							>
-							<div class="menu-item-name">${rel.name.replace('Release ', '')}</div>
-							<!-- タグ情報は表示しない -->
+							<div class="menu-item-name">${rel.name}</div>
 						</li>
-							`;
-						})()}
 					`).join('')}
 				</ul>
 			</div>
@@ -2331,7 +2320,6 @@ async function showReleaseDialog() {
 			</form>
 		`;
 
-		// 最新版に戻すボタンのイベント
 		dialog.querySelector('.menu-item-latest').addEventListener('click', async () => {
 			dialog.close();
 			await loadLatestFromCache();
@@ -2349,7 +2337,6 @@ async function showReleaseDialog() {
 		dialog.innerHTML = `<div class="menu-container"><p class="error">エラー: ${error.message}<br><small>ローカルファイル(file://)として実行している場合は、外部への接続がブラウザに制限されます。</small></p></div><form method="dialog"><button>閉じる</button></form>`;
 	}
 
-	// ダイアログの外側をクリックしたときに閉じる
 	dialog.addEventListener('click', (event) => {
 		if (event.target === dialog) {
 			dialog.close();

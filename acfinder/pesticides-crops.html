@@ -91,7 +91,7 @@ async function searchCrop() {
 	const cropColsSql = crops
 		.map((crop, i) => `gn_concat(' | ', if(target_crop = '${crop}', ${currentListing}, '')) as ${cropColNames[i]}`)
 		.join(',\n\t\t\t');
-	const growing = "jiki regexp '芽後|収穫(前|\d+)日|生育期|発生初期|肥大期|満開|(?<!(から|～))開花' and jiki not regexp '～出芽前'";
+	const growing = "jiki regexp '芽後|収穫(前|\d+)日|生育期|発生初?期|肥大期|満開|(?<!(から|～))開花|期間' and jiki not regexp '～出芽前' or ifnull(jiki, '-') = '-'";
 
 	const sql = `
 		with t_sakumotsu as (
@@ -181,8 +181,8 @@ window.addEventListener('DOMContentLoaded', async function() {
 			<div class="selector">
 				<h3>使用時期区分</h3>
 				<select id="stage" onchange="handleStageChange(event)">
-					<option value="" selected>指定なし</option>
-					<option value=" and growing = 1">生育期</option>
+					<option value="">指定なし</option>
+					<option value=" and growing = 1" selected>生育期</option>
 					<option value=" and growing = 0">出芽期／定植期以前</option>
 				</select>
 			</div>
