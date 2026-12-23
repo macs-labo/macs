@@ -2294,7 +2294,7 @@ async function showReleaseDialog() {
 
 	try {
 		// リポジトリのタグ一覧を取得（最大100件）
-		const response = await fetch('https://github.com', {
+		const response = await fetch(`https://github.com/repos/macs-labo/macs/tags?per_page=100`, {
 			mode: 'cors',
 			credentials: 'omit'
 		});
