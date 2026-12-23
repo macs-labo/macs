@@ -2276,7 +2276,7 @@ async function fetchDB(optiondb = '') {
 	}
 }
 
-// GitHubからタグ一覧を取得してダイアログ表示
+// リポジトリの releases.json から履歴一覧を取得してダイアログ表示
 async function showReleaseDialog() {
 	const dialogId = 'release-menu';
 	let dialog = document.getElementById(dialogId);
@@ -2285,7 +2285,7 @@ async function showReleaseDialog() {
 		dialog = document.createElement('dialog');
 		dialog.id = dialogId;
 		dialog.className = 'menu-dialog';
-		dialog.style.outline = 'none'; // 初回表示時（フォーカス時）の太い外郭線を消す
+		dialog.style.outline = 'none';
 		document.body.appendChild(dialog);
 	}
 
@@ -2293,16 +2293,12 @@ async function showReleaseDialog() {
 	dialog.showModal();
 
 	try {
-		// リポジトリのタグ一覧を取得（最大100件）
-		const response = await fetch('https://api.github.com/repos/macs-labo/macs/tags?per_page=100', {
-			mode: 'cors',
-			credentials: 'omit'
-		});
+		const response = await fetch(`${datdir}releases.json`, { cache: 'no-cache' });
 		if (!response.ok) throw new Error('バージョン一覧の取得に失敗しました。');
-		const tags = await response.json();
+		const releases = await response.json();
 
-		// タグ名を ASCII コードの降順にソート
-		tags.sort((a, b) => b.name.localeCompare(a.name));
+		// tag の降順にソート
+		releases.sort((a, b) => b.tag.localeCompare(a.tag));
 
 		dialog.innerHTML = `
 			<div class="menu-container">
@@ -2310,26 +2306,20 @@ async function showReleaseDialog() {
 					<li class="menu-item menu-item-latest">
 						<div class="menu-item-name">🔄 最新版に戻す (キャッシュから復元)</div>
 					</li>
-					${tags.slice(1).map(tagObj => {
-						const tag = tagObj.name;
-						// タグ名から表示用の名前を生成（必要に応じてプレフィックス等を整形）
-						const releaseName = tag.replace(/^v/, '');
-						return `
+					${releases.slice(1).map(rel => `
 						<li class="menu-item"
-							data-tag="${tag}"
-							data-release-name="${releaseName}"
+							data-tag="${rel.tag}"
+							data-release-name="${rel.name}"
 							>
-							<div class="menu-item-name">${releaseName}</div>
+							<div class="menu-item-name">${rel.name}</div>
 						</li>
-						`;
-					}).join('')}
+					`).join('')}
 				</ul>
 			</div>
 			<form method="dialog"><span>過去のデータベースを選択</span><button style="outline:none;">閉じる</button>
 			</form>
 		`;
 
-		// 最新版に戻すボタンのイベント
 		dialog.querySelector('.menu-item-latest').addEventListener('click', async () => {
 			dialog.close();
 			await loadLatestFromCache();
@@ -2347,7 +2337,6 @@ async function showReleaseDialog() {
 		dialog.innerHTML = `<div class="menu-container"><p class="error">エラー: ${error.message}<br><small>ローカルファイル(file://)として実行している場合は、外部への接続がブラウザに制限されます。</small></p></div><form method="dialog"><button>閉じる</button></form>`;
 	}
 
-	// ダイアログの外側をクリックしたときに閉じる
 	dialog.addEventListener('click', (event) => {
 		if (event.target === dialog) {
 			dialog.close();
