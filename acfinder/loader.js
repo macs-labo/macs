@@ -2276,7 +2276,7 @@ async function fetchDB(optiondb = '') {
 	}
 }
 
-// GitHubからリリース一覧を取得してダイアログ表示
+// GitHubからタグ一覧を取得してダイアログ表示
 async function showReleaseDialog() {
 	const dialogId = 'release-menu';
 	let dialog = document.getElementById(dialogId);
@@ -2289,19 +2289,20 @@ async function showReleaseDialog() {
 		document.body.appendChild(dialog);
 	}
 
-	dialog.innerHTML = '<div class="menu-container"><p>リリース一覧を取得中...</p></div>';
+	dialog.innerHTML = '<div class="menu-container"><p>バージョン一覧を取得中...</p></div>';
 	dialog.showModal();
 
 	try {
-		// CORSエラー回避のため単純な fetch を使用
-		const response = await fetch('https://api.github.com/repos/macs-labo/macs/releases', {
+		// リポジトリのタグ一覧を取得（最大100件）
+		const response = await fetch('https://github.com', {
 			mode: 'cors',
 			credentials: 'omit'
 		});
-		if (!response.ok) throw new Error('リリース一覧の取得に失敗しました。');
-		const releases = await response.json();
-		// releases を tag ASCII コードの降順にソート
-		releases.sort((a, b) => b.tag_name.localeCompare(a.tag_name));
+		if (!response.ok) throw new Error('バージョン一覧の取得に失敗しました。');
+		const tags = await response.json();
+
+		// タグ名を ASCII コードの降順にソート
+		tags.sort((a, b) => b.name.localeCompare(a.name));
 
 		dialog.innerHTML = `
 			<div class="menu-container">
@@ -2309,22 +2310,19 @@ async function showReleaseDialog() {
 					<li class="menu-item menu-item-latest">
 						<div class="menu-item-name">🔄 最新版に戻す (キャッシュから復元)</div>
 					</li>
-					${releases.slice(1).map(rel => `
-						${(() => {
-							const acisAsset = rel.assets.find(asset => asset.name === 'acis.zip');
-							if (!acisAsset) return ''; // acis.zip が含まれないリリースはスキップ
-							return `
+					${tags.slice(1).map(tagObj => {
+						const tag = tagObj.name;
+						// タグ名から表示用の名前を生成（必要に応じてプレフィックス等を整形）
+						const releaseName = tag.replace(/^v/, '');
+						return `
 						<li class="menu-item"
-							data-tag="${rel.tag_name}"
-							data-asset-url="${acisAsset.url}"
-							data-release-name="${rel.name.replace('Release ', '')}"
+							data-tag="${tag}"
+							data-release-name="${releaseName}"
 							>
-							<div class="menu-item-name">${rel.name.replace('Release ', '')}</div>
-							<!-- タグ情報は表示しない -->
+							<div class="menu-item-name">${releaseName}</div>
 						</li>
-							`;
-						})()}
-					`).join('')}
+						`;
+					}).join('')}
 				</ul>
 			</div>
 			<form method="dialog"><span>過去のデータベースを選択</span><button style="outline:none;">閉じる</button>
