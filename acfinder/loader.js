@@ -748,6 +748,42 @@ async function saveFileToDB(db, fileName, blob, timestamp) {
 	}
 }
 
+let updateJsonPromise = null;
+
+// update.json から対象ファイルのタイムスタンプを取得（同時呼び出しは1回のfetchを共有）
+async function getUpdateJsonTimestamp(fileName, timeout = 3000) {
+	if (!updateJsonPromise) {
+		const controller = new AbortController();
+		const id = setTimeout(() => controller.abort(), timeout);
+
+		updateJsonPromise = (async () => {
+			try {
+				const res = await fetch(`${datdir}update.json?t=${Date.now()}`, {
+					cache: 'no-store',
+					signal: controller.signal
+				});
+				if (!res.ok) return null;
+				return await res.json();
+			} catch (error) {
+				console.warn('[getUpdateJsonTimestamp] Could not fetch update.json, will fallback to GitHub API.', error);
+				return null;
+			} finally {
+				clearTimeout(id);
+			}
+		})();
+	}
+
+	const data = await updateJsonPromise;
+	// 取得に失敗した場合は次回リトライできるようキャッシュをクリア
+	if (!data) {
+		updateJsonPromise = null;
+		return null;
+	}
+
+	const ts = data[fileName];
+	return typeof ts === 'string' && ts ? ts : null;
+}
+
 // サーバーからタイムスタンプを取得
 async function getServerTimestamp(serverUrl, timeout = 3000) {
 
@@ -1105,10 +1141,19 @@ async function fetchOrLoadFile(db, fileName, serverUrl, autoClose = true) {
 		// 有効なキャッシュがある場合はタイムアウトを短く(2s)、なければ長め(3s)に設定
 		const tsTimeout = !isCorrupted ? 2000 : 3000;
 		let serverTimestamp = null;
-		try {
-			serverTimestamp = await getServerTimestamp(serverUrl, tsTimeout);
-		} catch (e) {
-			// タイムスタンプ取得失敗は許容する
+
+		// 1. まず ${datdir}update.json から取得を試みる（datdir 配下のファイルのみ）
+		if (serverUrl.startsWith(datdir)) {
+			serverTimestamp = await getUpdateJsonTimestamp(fileName, tsTimeout);
+		}
+
+		// 2. update.json が無い・該当キーが無い・取得失敗時は従来の GitHub API / HEAD にフォールバック
+		if (serverTimestamp === null) {
+			try {
+				serverTimestamp = await getServerTimestamp(serverUrl, tsTimeout);
+			} catch (e) {
+				// タイムスタンプ取得失敗は許容する
+			}
 		}
 		
 		// サーバーのタイムスタンプ取得に失敗（タイムアウト含む）し、かつ有効なキャッシュがある場合は即座に返す（パターンA）
