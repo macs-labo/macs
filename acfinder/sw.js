@@ -1,4 +1,4 @@
-const CACHE_NAME = 'acfinder-assets-v6.68r4'; // バージョンを上げる
+const CACHE_NAME = 'acfinder-assets-v6.68r5'; // バージョンを上げる
 const ASSETS_TO_CACHE = [
 	'./custom.js',
 	'./header.js',
@@ -276,23 +276,27 @@ function resetSession() {
 	syncSession = null;
 }
 
-// 一定時間（500ms）新規リクエストがなければ全取得完了とみなして一括保存
+// 一定時間（1000ms）新規リクエストがなければ全取得完了とみなして一括保存
 function scheduleCommit(session) {
 	if (session.commitTimer) clearTimeout(session.commitTimer);
 	session.commitTimer = setTimeout(async () => {
 		if (session.aborted || session.staged.size === 0) return;
+		const entries = Array.from(session.staged.entries());
+		session.staged.clear();
 		try {
 			const cache = await caches.open(CACHE_NAME);
-			for (const [key, res] of session.staged.entries()) {
-				await cache.put(key, res);
+			for (const [key, res] of entries) {
+				if (!res.bodyUsed) {
+					await cache.put(key, res.clone());
+				}
 			}
-			console.log(`[SW] Atomic cache updated (${session.staged.size} files)`);
+			console.log(`[SW] Atomic cache updated (${entries.length} files)`);
 		} catch (e) {
 			console.error('[SW] Atomic cache commit failed:', e);
 		} finally {
 			if (syncSession === session) syncSession = null;
 		}
-	}, 500);
+	}, 1000);
 }
 
 // fetch イベントリスナー
@@ -418,9 +422,11 @@ self.addEventListener('fetch', (event) => {
 
 				if (isStaticAsset) {
 					if (session && !session.aborted) {
-						// すぐには書き込まず、ステージングに一時保存
-						session.staged.set(cleanUrl, networkResponse.clone());
-						if (indexUrl) {
+						// すぐには書き込まず、未登録のURLのみステージングに一時保存
+						if (!session.staged.has(cleanUrl)) {
+							session.staged.set(cleanUrl, networkResponse.clone());
+						}
+						if (indexUrl && !session.staged.has(indexUrl)) {
 							session.staged.set(indexUrl, networkResponse.clone());
 						}
 						scheduleCommit(session);

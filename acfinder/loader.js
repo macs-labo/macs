@@ -752,7 +752,6 @@ let updateJsonPromise = null;
 
 // update.json から対象ファイルのタイムスタンプを取得（同時呼び出しは1回のfetchを共有）
 async function getUpdateJsonTimestamp(fileName, timeout = 3000) {
-	console.log(fileName);
 	if (!updateJsonPromise) {
 		const controller = new AbortController();
 		const id = setTimeout(() => controller.abort(), timeout);
