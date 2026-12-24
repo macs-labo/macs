@@ -763,6 +763,7 @@ async function getUpdateJsonTimestamp(fileName, timeout = 3000) {
 					signal: controller.signal
 				});
 				if (!res.ok) return null;
+				console.log(res);
 				return await res.json();
 			} catch (error) {
 				console.warn('[getUpdateJsonTimestamp] Could not fetch update.json, will fallback to GitHub API.', error);
