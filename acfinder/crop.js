@@ -206,6 +206,25 @@ class CropTreeManager {
 		this.doFilter = null;
 	}
 
+	get excluder() {
+		const select = this.containerElement?.querySelector(`#excluder${this.idSuffix} select`);
+		return select ? select.value : excludeCondition;
+	}
+
+	set excluder(value) {
+		const select = this.containerElement?.querySelector(`#excluder${this.idSuffix} select`);
+		if (!select) {
+			excludeCondition = value;
+			return;
+		}
+
+		if (!Array.from(select.options).some(option => option.value === value)) {
+			throw new RangeError('Invalid excluder value');
+		}
+		select.value = value;
+		select.dispatchEvent(new Event('change'));
+	}
+
 	async init(sql, options = {}) {
 		this.containerElement = document.querySelector(this.selector);
 		if (!this.containerElement) return;

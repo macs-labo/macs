@@ -385,6 +385,7 @@ dialog {
 #resultPane > .toolbar {
 	padding: 10px 10px 0 10px;
 	margin-bottom: -6px;
+	flex-shrink: 0;
 }
 
 #excluder {

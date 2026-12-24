@@ -45,6 +45,7 @@
 <!--	タブ専用の script -->
 <script>
 
+var cropManager;
 var currentListing;
 var currentStage;
 var currentFileHandle;
@@ -53,6 +54,8 @@ var currentFileName;
 async function searchCrop() {
 	const title = document.querySelector('#title');
 	tables = resetTables(tables);
+	document.querySelector('svg.save')?.classList.toggle('disabled', checkedCrops.length === 0);
+	document.querySelector('svg.saveAs')?.classList.toggle('disabled', checkedCrops.length === 0);
 	if (checkedCrops.length === 0) {
 		title.innerHTML = '';
 		title.classList.add('hidden');
@@ -151,7 +154,7 @@ function handleDrop(event) {
 	if (!files || files.length === 0) return; // ファイルじゃなければ何もしない
 
 	const fileExt = files[0].name.split('.').pop().toLowerCase();
-	if (filesExt !== '.json') {
+	if (fileExt !== 'json') {
 		alert(`対応していないファイル形式です (${fileExt || '不明な形式'})`);
 		return;
 	}
@@ -161,6 +164,10 @@ function handleDrop(event) {
 	} else {
 		readFile(files[0]); // firefox, Safari の場合
 	}
+}
+
+function readFile(file) {
+	if (!file) return;
 }
 
 async function openFile(item = null) {
@@ -193,14 +200,60 @@ async function openFile(item = null) {
 	}
 }
 
+async function saveFile(overwrite = true) {
+	const crops = checkedCrops.map(item => item.sakumotsu).join('-');
+	const filename = currentFileName || `農薬作物対応表_${crops}.json`;
+	const saveData = JSON.stringify({ listing: currentListing, stage: currentStage, excluder: cropManager.excluder(), crops: checkedCrops }, null, 2);
 
-function saveFile(overwrite = true) {
-	const filename = getFilename(varText, 'filename', '.var') || 'define.var';
-	if (isFileSystemAccessSupported) {
-		saveTextFileApi(filename, varText, overwrite);
-	} else {
-		saveTextFileUrl(filename, varText);
+	// API 非対応ブラウザの場合はダウンロード型保存
+	if (!isFileSystemAccessSupported) {
+		const blob = new Blob([saveData], { type: 'application/json' });
+		saveAs(blob, filename);
+		alert(
+			`「${filename}」をダウンロードしました。\n\n` +
+			"【便利なヒント】\n" +
+			"Google Chrome や Microsoft Edge などのブラウザでお使いいただくと、" +
+			"同じファイルへの「上書き保存」や「名前を付けて保存」ができるようになり、ファイルがたまらず便利です！"
+		);
+		return;
 	}
+
+	// overwrite = true でファイルハンドルがある場合は「上書き」
+	if (overwrite && currentFileHandle && currentFilename) {
+		try {
+			const writable = await currentFileHandle.createWritable();
+			await writable.write(saveData);
+			await writable.close();
+			isDirty = false;
+			alert('ファイルを上書き保存しました。');
+			return;
+		} catch (err) {
+			console.error('上書き失敗（新規保存に切り替えます）:', err);
+		}
+	}
+
+	// overwrite = false またはハンドルがない、または上書きに失敗した場合は「名前を付けて保存」
+	try {
+		const fileHandle = await window.showSaveFilePicker({
+			suggestedName: filename,
+			types: [{ description: 'JSON Files', accept: { 'application/json': ['.json'] } }]
+		});
+		
+		
+		const writable = await fileHandle.createWritable();
+		await writable.write(saveData);
+		await writable.close();
+
+		currentFileHandle = fileHandle; // 次回上書き用にハンドルを記憶
+		currentFilename = fileHandle.name;
+		alert('新しくファイルを保存しました。次回からは自動で上書きされます。');
+		
+	} catch (err) {
+		if (err.name !== 'AbortError') {
+			alert('ファイルの保存に失敗しました。');
+		}
+	}
+
 }
 
 // DOM読込完了時の初期設定
@@ -219,9 +272,16 @@ window.addEventListener('DOMContentLoaded', async function() {
 
 	// save ボタン設定
 	if (!isFileSystemAccessSupported) {
-		document.querySelector('svg.save title')?.replace('上書き', '');
+		document.querySelector('svg.save title')?.textContent.replace('上書き', '');
 		document.querySelector('svg.saveAs')?.classList.add('hidden');
 	}
+
+	// フォールバック用inputが変更された時の処理（Firefox/Safari用）
+	const fallbackInput = document.getElementById('fileInput');
+	fallbackInput.addEventListener('change', (e) => {
+		readFile(e.target.files[0]);
+		fallbackInput.value = ''; // 連続で同じファイルを選んでもイベントが走るように値をリセット
+	});
 
 	// ドラッグ＆ドロップのイベントリスナーを設定
 	const dropContainer = document.getElementById('resultPane');
