@@ -114,6 +114,20 @@ jobs:
               TITLE=$(jq -r '.raw_title // empty' cron/update.json)
             fi
 
+            # acis.zip または spec.zip 更新時は data/update.json を更新してステージング
+            if [[ "$ACIS_CHANGED" == "true" || "$SPEC_CHANGED" == "true" ]]; then
+              ACIS_CHANGED="$ACIS_CHANGED" SPEC_CHANGED="$SPEC_CHANGED" node -e '
+                const fs = require("fs");
+                const file = "data/update.json";
+                const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+                const now = new Date().toISOString();
+                if (process.env.ACIS_CHANGED === "true") data["acis.zip"] = now;
+                if (process.env.SPEC_CHANGED === "true") data["spec.zip"] = now;
+                fs.writeFileSync(file, JSON.stringify(data, null, "\t") + "\n");
+              '
+              git add data/update.json
+            fi
+
             # acis.zip 更新時は data/releases.json を更新してステージング
             if [[ "$ACIS_CHANGED" == "true" && -n "$TAG" && -n "$TITLE" ]]; then
               TAG="$TAG" TITLE="$TITLE" node -e '
