@@ -1,4 +1,4 @@
-const CACHE_NAME = 'acfinder-assets-v6.68r5'; // バージョンを上げる
+const CACHE_NAME = 'acfinder-assets-v6.68r6'; // バージョンを上げる
 const ASSETS_TO_CACHE = [
 	'./custom.js',
 	'./header.js',
@@ -343,6 +343,11 @@ self.addEventListener('fetch', (event) => {
 				}
 			})()
 		);
+		return;
+	}
+
+	// 自サーバー以外の外部オリジンは SW で介入せずブラウザに任せる
+	if (url.origin !== self.location.origin) {
 		return;
 	}
 
