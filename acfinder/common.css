@@ -382,6 +382,11 @@ dialog {
 	/*font-size: 13px;*/
 }
 
+#resultPane > .toolbar {
+	padding: 10px 10px 0 10px;
+	margin-bottom: -6px;
+}
+
 #excluder {
 	display: flex;
 	flex-direction: column;

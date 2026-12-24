@@ -189,6 +189,21 @@ window.addEventListener('DOMContentLoaded', async function() {
 			<div id="cropTree"></div>
 		</div>
 		<div id="resultPane">
+			<div class="toolbar">
+				<input type="file" id="fileInput" accept=".json" class="hidden">
+				<svg class="icon" onclick="openFile()">
+					<title>設定ファイル読込</title>
+					<use href="icons.svg#folder-open"></use>
+				</svg>
+				<svg class="icon save disabled" onclick="saveFile()">
+					<title>設定ファイルを上書き保存</title>
+					<use href="icons.svg#save"></use>
+				</svg>
+				<svg class="icon saveAs disabled" onclick="saveFile(false)">
+					<title>設定ファイルを名前を付けて保存</title>
+					<use href="icons.svg#save-as"></use>
+				</svg>
+			</div>
 			<h3 id="title" class="hidden"></h3>
 			<div id="result"></div>
 		</div>
