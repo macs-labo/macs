@@ -143,6 +143,24 @@ function handleStageChange(event) {
 	if (tables) searchCrop(); // 検索を実行
 }
 
+function handleDrop(event, exts = ['sql', 'var', 'zip', 'html', 'htm', 'zip', 'pdf', 'url']) {
+	event.preventDefault(); // デフォルト動作防止
+	const files = event.dataTransfer.files;
+	if (!files || files.length === 0) return; // ファイルじゃなければ何もしない
+
+	const fileExt = files[0].name.split('.').pop();
+	if (!exts.includes(fileExt)) {
+		alert(`対応していないファイル形式です (${fileExt || '不明な形式'})`);
+		return;
+	}
+
+	if (isFileSystemAccessSupported) {
+		openFileSQL(event.dataTransfer.items[0]); // Chrome, Edge の場合
+	} else {
+		readFile(files[0]); // firefox, Safari の場合
+	}
+}
+
 // DOM読込完了時の初期設定
 window.addEventListener('DOMContentLoaded', async function() {
 	//データベース読込
@@ -156,6 +174,16 @@ window.addEventListener('DOMContentLoaded', async function() {
 
 	// 作物ツリーの生成とイベントハンドラ設定
 	cropManager = await setupCropTree('#cropTree', searchCrop, { showExcluder: true });
+
+	// ドラッグ＆ドロップのイベントリスナーを設定
+	const dropContainer = document.getElementById('resultPane');
+	dropContainer.addEventListener('dragover', (event) => {
+		event.preventDefault(); // Allow drop
+	});
+	dropContainer.addEventListener('drop', handleDrop);
+
+	// unsavedPlan がある場合は btnRestorePlan を可視化
+	if (localStorage.getItem('unsavedPlan')) document.getElementById('btnRestorePlan')?.classList.remove('hidden');
 
 	// firefox のリロード時 checkbox 状態復元対策
 	clearAllReset();
