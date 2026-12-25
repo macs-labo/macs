@@ -274,6 +274,12 @@ class PestListManager {
 		await this._handleFilter(false);
 	}
 
+	async clearFilter() {
+		if (!this.filterInput) return;
+		this.filterInput.value = '';
+		await this._handleFilter(false);
+	}
+
 	_escapeRegExp(str) {
 		return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	}
