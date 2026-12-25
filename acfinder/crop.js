@@ -206,12 +206,12 @@ class CropTreeManager {
 		this.doFilter = null;
 	}
 
-	get excluder() {
+	getExcluder() {
 		const select = this.containerElement?.querySelector(`#excluder${this.idSuffix} select`);
 		return select ? select.value : excludeCondition;
 	}
 
-	set excluder(value) {
+	setExcluder(value, dispatchChange = true) {
 		const select = this.containerElement?.querySelector(`#excluder${this.idSuffix} select`);
 		if (!select) {
 			excludeCondition = value;
@@ -222,7 +222,11 @@ class CropTreeManager {
 			throw new RangeError('Invalid excluder value');
 		}
 		select.value = value;
-		select.dispatchEvent(new Event('change'));
+		if (dispatchChange) {
+			select.dispatchEvent(new Event('change'));
+		} else {
+			excludeCondition = value;
+		}
 	}
 
 	async init(sql, options = {}) {
@@ -472,7 +476,7 @@ class CropTreeManager {
 		if (filterInput) {
 			if (!crops && this.checkedCrops.length > 0) crops = this.checkedCrops.map(item => item.sakumotsu).join(' ');
 			filterInput.value = crops.replaceAll(',', ' ');
-			this.doFilter(false);
+			await this.doFilter(false);
 		}
 	}
 
