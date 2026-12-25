@@ -218,14 +218,13 @@ class CropTreeManager {
 			return;
 		}
 
-		if (!Array.from(select.options).some(option => option.value === value)) {
-			throw new RangeError('Invalid excluder value');
-		}
-		select.value = value;
+		const selectedOption = Array.from(select.options).find(option => option.value === value) || select.options[0];
+		const selectedValue = selectedOption ? selectedOption.value : '';
+		select.value = selectedValue;
 		if (dispatchChange) {
 			select.dispatchEvent(new Event('change'));
 		} else {
-			excludeCondition = value;
+			excludeCondition = selectedValue;
 		}
 	}
 

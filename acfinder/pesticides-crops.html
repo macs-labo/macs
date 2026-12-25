@@ -174,14 +174,25 @@ function readFile(file) {
 	reader.onload = async (e) => {
 		try {
 			const loadedData = JSON.parse(e.target.result);
+			// 表示条件の復元
+			const listingSelect = document.querySelector('#listing');
+			const listingOption = Array.from(listingSelect.options).find(option => option.value === loadedData.listing) || listingSelect.options[0];
+			listingSelect.value = listingOption ? listingOption.value : '';
+			currentListing = listingSelect.value;
+			const stageSelect = document.querySelector('#stage');
+			const stageOption = Array.from(stageSelect.options).find(option => option.value === loadedData.stage) || stageSelect.options[0];
+			stageSelect.value = stageOption ? stageOption.value : '';
+			currentStage = stageSelect.value;
 			// 作物情報の復元
 			checkedCrops = loadedData.crops || []; // crops がない場合は空配列で初期化
 			// 除外条件の復元時はchangeイベントによる検索を抑止する
-			const excluderChanged = cropManager.getExcluder() !== loadedData.excluder;
-			cropManager.setExcluder(loadedData.excluder, false);
+			const excluder = loadedData.excluder;
+			const previousExcluder = cropManager.getExcluder();
+			cropManager.setExcluder(excluder, false);
+			const excluderChanged = cropManager.getExcluder() !== previousExcluder;
 			if (excluderChanged) {
 				cropManager = await setupCropTree('#cropTree', searchCrop, { showExcluder: true });
-				cropManager.setExcluder(loadedData.excluder, false);
+				cropManager.setExcluder(excluder, false);
 			}
 			// 作物ツリーのチェック状態を視覚的に復元
 			await cropManager.syncCheckState();
@@ -229,7 +240,7 @@ async function openFile(item = null) {
 async function saveFile(overwrite = true) {
 	const crops = checkedCrops.map(item => item.sakumotsu).join('-');
 	const filename = currentFileName || `農薬作物対応表_${crops}.json`;
-	const saveData = JSON.stringify({ listing: currentListing, stage: currentStage, excluder: cropManager.excluder, crops: checkedCrops }, null, 2);
+	const saveData = JSON.stringify({ listing: currentListing, stage: currentStage, excluder: cropManager.getExcluder(), crops: checkedCrops }, null, 2);
 
 	// API 非対応ブラウザの場合はダウンロード型保存
 	if (!isFileSystemAccessSupported) {
