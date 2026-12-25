@@ -16,6 +16,8 @@ class ChemListManager {
 		this.filterCategory = null;
 		this.historyHelper = null;
 		this.idSuffix = '';
+		this._renderTimer = null;
+		this._flushRender = null; // 残りの描画を即時完了させるコールバック
 	}
 
 	/**
@@ -181,6 +183,7 @@ class ChemListManager {
 			cancelAnimationFrame(this._renderTimer);
 			this._renderTimer = null;
 		}
+		this._flushRender = null;
 
 		const countSpan = `<span class="count">(${this.chems.length}/${this.chems.length})</span>`;
 		this.wrapper.querySelector('h3').innerHTML = `${this.title} ${countSpan}`;
@@ -198,10 +201,10 @@ class ChemListManager {
 
 		const renderer = this.itemRenderer || defaultRenderer;
 		const total = this.chems.length;
-		const INITIAL_CHUNK = 80; // 最初に即座に表示する件数
-		const CHUNK_SIZE = 300;   // 1フレームあたりに追加描画する件数
+		const INITIAL_CHUNK = 50;
+		const CHUNK_SIZE = 300;
 
-		// 1. まず最初の80件（または全件）を即座に描画
+		// 1. 最初の80件を即座に描画
 		const firstLimit = progressive ? Math.min(INITIAL_CHUNK, total) : total;
 		let initialHtml = '';
 		for (let i = 0; i < firstLimit; i++) {
@@ -210,25 +213,40 @@ class ChemListManager {
 		initialHtml += '<p class="nodata hidden">該当する薬剤が見つかりませんでした。</p>';
 		this.container.innerHTML = initialHtml;
 
-		// 2. 残りがある場合はバックグラウンドで少しずつDOMに追加
+		// 2. 残りがある場合はバックグラウンドで分割描画
 		if (firstLimit < total) {
 			let index = firstLimit;
 			const nodataEl = this.container.querySelector('.nodata');
 
-			const renderNextChunk = () => {
-				const end = Math.min(index + CHUNK_SIZE, total);
+			// 指定件数分を描画する共通関数
+			const appendChunk = (limit) => {
 				let chunkHtml = '';
-				for (; index < end; index++) {
+				for (; index < limit; index++) {
 					chunkHtml += renderer(this.chems[index]);
 				}
-				// nodata要素の直前にまとめて挿入
-				nodataEl.insertAdjacentHTML('beforebegin', chunkHtml);
+				if (chunkHtml) {
+					nodataEl.insertAdjacentHTML('beforebegin', chunkHtml);
+				}
+			};
 
+			const renderNextChunk = () => {
+				appendChunk(Math.min(index + CHUNK_SIZE, total));
 				if (index < total) {
 					this._renderTimer = requestAnimationFrame(renderNextChunk);
 				} else {
 					this._renderTimer = null;
+					this._flushRender = null;
 				}
+			};
+
+			// 外部（filter等）から呼ばれたら、タイマーを止めて残りを一気に描画する
+			this._flushRender = () => {
+				if (this._renderTimer) {
+					cancelAnimationFrame(this._renderTimer);
+					this._renderTimer = null;
+				}
+				appendChunk(total);
+				this._flushRender = null;
 			};
 
 			this._renderTimer = requestAnimationFrame(renderNextChunk);
@@ -236,6 +254,11 @@ class ChemListManager {
 	}
 
 	filter(inputText = '', catText = '') {
+		// ★追加: バックグラウンド描画が途中なら、絞り込み前に全件DOM化を完了させる
+		if (this._flushRender) {
+			this._flushRender();
+		}
+
 		// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
 		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
 
