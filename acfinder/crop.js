@@ -206,6 +206,28 @@ class CropTreeManager {
 		this.doFilter = null;
 	}
 
+	getExcluder() {
+		const select = this.containerElement?.querySelector(`#excluder${this.idSuffix} select`);
+		return select ? select.value : excludeCondition;
+	}
+
+	setExcluder(value, dispatchChange = true) {
+		const select = this.containerElement?.querySelector(`#excluder${this.idSuffix} select`);
+		if (!select) {
+			excludeCondition = value;
+			return;
+		}
+
+		const selectedOption = Array.from(select.options).find(option => option.value === value) || select.options[0];
+		const selectedValue = selectedOption ? selectedOption.value : '';
+		select.value = selectedValue;
+		if (dispatchChange) {
+			select.dispatchEvent(new Event('change'));
+		} else {
+			excludeCondition = selectedValue;
+		}
+	}
+
 	async init(sql, options = {}) {
 		this.containerElement = document.querySelector(this.selector);
 		if (!this.containerElement) return;
@@ -453,8 +475,15 @@ class CropTreeManager {
 		if (filterInput) {
 			if (!crops && this.checkedCrops.length > 0) crops = this.checkedCrops.map(item => item.sakumotsu).join(' ');
 			filterInput.value = crops.replaceAll(',', ' ');
-			this.doFilter(false);
+			await this.doFilter(false);
 		}
+	}
+
+	async clearFilter() {
+		const filterInput = this.containerElement?.querySelector(`#filterInput${this.idSuffix}`);
+		if (!filterInput || !this.doFilter) return;
+		filterInput.value = '';
+		await this.doFilter(false);
 	}
 
 	// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
