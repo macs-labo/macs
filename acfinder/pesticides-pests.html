@@ -72,6 +72,9 @@ div.selector {
 let currentCidCond; // 選択された CID 区分
 let currentListing; // 選択された表示項目
 let pestManager; // 病害虫マネージャ
+let cropManager; // 作物マネージャ
+let currentFileHandle = null;
+let currentFileName = '';
 
 async function dbExec(sql) {
 	await waiting(true, 'データベース検索中');
@@ -142,6 +145,7 @@ function updateResult(checkedPests) {
 }
 
 async function searchCrop() {
+	updateSaveButtons();
 	// マネージャ初期化（初回のみ）
 	if (!pestManager) {
 		pestManager = new PestListManager('#selectPest', (checkedPests) => {
@@ -151,7 +155,7 @@ async function searchCrop() {
 		pestManager.init({ title: '病害虫名等選択', showCategory: false });
 	}
 
-	pestManager.update([]); // クリア
+	await pestManager.update([]); // クリア
 
 	const title = document.querySelector('#title');
 	tables = resetTables(tables);
@@ -181,7 +185,7 @@ async function searchCrop() {
 			idbyochu: row[2],
 			betsumei: row[3]
 		}));
-		pestManager.update(pests);
+		await pestManager.update(pests);
 	}
 }
 
@@ -190,15 +194,166 @@ function clearAllPests() {
 }
 
 
-function handleCidChange(event) {
+async function handleCidChange(event) {
 	currentCidCond = event.target.value;
-	if (pestManager) pestManager.update([]);
-	if (checkedCrops.length > 0) searchCrop(); // 作物検索を実行
+	if (checkedCrops.length > 0) {
+		await searchCrop(); // 作物検索を実行
+	} else if (pestManager) {
+		await pestManager.update([]);
+	}
 }
 
 function handleListingChange(event) {
 	currentListing = event.target.value;
 	if (tables) searchTekiyo(pestManager.checkedPests); // 適用検索を実行
+}
+
+function updateSaveButtons() {
+	const disabled = checkedCrops.length === 0;
+	document.querySelector('svg.save')?.classList.toggle('disabled', disabled);
+	document.querySelector('svg.saveAs')?.classList.toggle('disabled', disabled);
+}
+
+function handleDrop(event) {
+	event.preventDefault();
+	const files = event.dataTransfer.files;
+	if (!files || files.length === 0) return;
+
+	const file = files[0];
+	if (!file.name.toLowerCase().endsWith('.json')) {
+		alert('対応していないファイル形式です。');
+		return;
+	}
+
+	if (isFileSystemAccessSupported && event.dataTransfer.items[0]) {
+		openFile(event.dataTransfer.items[0]);
+	} else {
+		readFile(file);
+	}
+}
+
+function readFile(file) {
+	if (!file) return;
+	if (!file.name.toLowerCase().endsWith('.json')) {
+		alert('対応していないファイル形式です。');
+		return;
+	}
+
+	const reader = new FileReader();
+	reader.onload = async (event) => {
+		try {
+			const loadedData = JSON.parse(event.target.result);
+			const cidSelect = document.querySelector('#selectCid');
+			const cidOption = Array.from(cidSelect.options).find(option => option.value === loadedData.cid) || cidSelect.options[0];
+			cidSelect.value = cidOption ? cidOption.value : '';
+			currentCidCond = cidSelect.value;
+
+			const listingSelect = document.querySelector('#selectListing');
+			const listingOption = Array.from(listingSelect.options).find(option => option.value === loadedData.listing) || listingSelect.options[0];
+			listingSelect.value = listingOption ? listingOption.value : '';
+			currentListing = listingSelect.value;
+
+			checkedCrops = Array.isArray(loadedData.crops) ? loadedData.crops : [];
+			await cropManager.syncCheckState();
+			await searchCrop();
+
+			const pests = Array.isArray(loadedData.pests)
+				? loadedData.pests
+				: typeof loadedData.pests === 'string' ? loadedData.pests.split(',') : [];
+			if (pests.length > 0) {
+				await pestManager.syncCheckState(pests.join(','));
+				updateResult(pestManager.checkedPests);
+				await searchTekiyo(pestManager.checkedPests);
+			}
+		} catch (error) {
+			console.error('設定ファイルの復元に失敗しました:', error);
+			alert('ファイルの解析に失敗しました。正しいJSONファイルか確認してください。');
+		}
+	};
+	reader.onerror = () => {
+		alert('ファイルの読み込み中にエラーが発生しました。');
+	};
+	reader.readAsText(file);
+}
+
+async function openFile(item = null) {
+	if (!isFileSystemAccessSupported) {
+		document.getElementById('fileInput')?.click();
+		return;
+	}
+
+	try {
+		let fileHandle;
+		if (item) {
+			fileHandle = await item.getAsFileSystemHandle();
+		} else {
+			[fileHandle] = await window.showOpenFilePicker({
+				types: [{ description: 'JSON Files', accept: { 'application/json': ['.json'] } }],
+				multiple: false
+			});
+		}
+
+		const file = await fileHandle.getFile();
+		if (!file.name.toLowerCase().endsWith('.json')) {
+			alert('対応していないファイル形式です。');
+			return;
+		}
+		currentFileHandle = fileHandle;
+		currentFileName = fileHandle.name;
+		readFile(file);
+	} catch (error) {
+		if (error.name !== 'AbortError') {
+			console.error('ファイル読込失敗:', error);
+			alert('ファイルの読み込みに失敗しました。');
+		}
+	}
+}
+
+async function saveFile(overwrite = true) {
+	const crops = checkedCrops.map(item => item.sakumotsu).join('-');
+	const filename = currentFileName || `農薬病害虫対応表${crops ? `_${crops}` : ''}.json`;
+	const saveData = JSON.stringify({
+		cid: currentCidCond,
+		listing: currentListing,
+		crops: checkedCrops,
+		pests: pestManager.checkedPests.map(item => item.byochu)
+	}, null, 2);
+
+	if (!isFileSystemAccessSupported) {
+		saveAs(new Blob([saveData], { type: 'application/json' }), filename);
+		alert(`「${filename}」をダウンロードしました。`);
+		return;
+	}
+
+	if (overwrite && currentFileHandle) {
+		try {
+			const writable = await currentFileHandle.createWritable();
+			await writable.write(saveData);
+			await writable.close();
+			alert('ファイルを上書き保存しました。');
+			return;
+		} catch (error) {
+			console.error('上書き保存に失敗しました:', error);
+		}
+	}
+
+	try {
+		const fileHandle = await window.showSaveFilePicker({
+			suggestedName: filename,
+			types: [{ description: 'JSON Files', accept: { 'application/json': ['.json'] } }]
+		});
+		const writable = await fileHandle.createWritable();
+		await writable.write(saveData);
+		await writable.close();
+		currentFileHandle = fileHandle;
+		currentFileName = fileHandle.name;
+		alert('設定ファイルを保存しました。');
+	} catch (error) {
+		if (error.name !== 'AbortError') {
+			console.error('設定ファイルの保存に失敗しました:', error);
+			alert('ファイルの保存に失敗しました。');
+		}
+	}
 }
 
 // DOM読込完了時の初期設定
@@ -218,7 +373,21 @@ window.addEventListener('DOMContentLoaded', async function() {
 		':'||replace(n_concat('、', strconv(sakumotsu, 'k'), strconv(betsumei, 'k'), ruby), '、', ':')||':' as keywords
 		from m_sakumotsu left join tSakumotsu using(sakumotsu) where sakumotsu not like '%除く%';
 	`;
-	await makeCropTree('#cropTree', sql, searchCrop);
+	cropManager = await makeCropTree('#cropTree', sql, searchCrop);
+
+	if (!isFileSystemAccessSupported) {
+		document.querySelector('svg.saveAs')?.classList.add('hidden');
+	}
+
+	const fallbackInput = document.getElementById('fileInput');
+	fallbackInput.addEventListener('change', (event) => {
+		readFile(event.target.files[0]);
+		fallbackInput.value = '';
+	});
+
+	const resultPane = document.getElementById('resultPane');
+	resultPane.addEventListener('dragover', (event) => event.preventDefault());
+	resultPane.addEventListener('drop', handleDrop);
 
 	// firefox のリロード時 checkbox 状態復元対策
 	clearAllReset();
@@ -256,6 +425,21 @@ window.addEventListener('DOMContentLoaded', async function() {
 			<div id="selectPest"></div>
 		</div>
 		<div id="resultPane">
+			<div class="toolbar">
+				<input type="file" id="fileInput" accept=".json" class="hidden">
+				<svg class="icon" onclick="openFile()">
+					<title>設定ファイル読込</title>
+					<use href="icons.svg#folder-open"></use>
+				</svg>
+				<svg class="icon save disabled" onclick="saveFile()">
+					<title>設定ファイルを上書き保存</title>
+					<use href="icons.svg#save"></use>
+				</svg>
+				<svg class="icon saveAs disabled" onclick="saveFile(false)">
+					<title>設定ファイルを名前を付けて保存</title>
+					<use href="icons.svg#save-as"></use>
+				</svg>
+			</div>
 			<h3 id="title" class="hidden"></h3>
 			<div id="result"></div>
 		</div>
