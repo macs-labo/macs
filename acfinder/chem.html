@@ -128,14 +128,9 @@ async function setYakuzaiList(sql = '') {
 	await waiting(true, '薬剤リストを取得中...');
 
 	try {
-		if (!sql) {
-			sql = `
-				drop table if exists t_chemTekiyo;
-				create temp table t_chemTekiyo as select * from tv_meishoTekiyo;
-			`;
-		}
+		const tableName = sql ? 't_chemTekiyo' : 'tv_meishoTekiyo';
 		sql += `
-			with t_kihon as (select distinct bango, meisho, tsusho, seizaidokusei from t_chemTekiyo)
+			with t_kihon as (select distinct bango, meisho, tsusho, seizaidokusei from ${tableName})
 			select distinct tsusho, bango, meisho, n_concat('|', seizaidokusei, kws) as kws from t_kihon left join tsushoruby using(tsusho) left join kwlists using(bango) order by ruby;
 		`;
 		console.log(sql.replace(/^\t+/gm, ''));
