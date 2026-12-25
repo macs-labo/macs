@@ -479,6 +479,13 @@ class CropTreeManager {
 		}
 	}
 
+	async clearFilter() {
+		const filterInput = this.containerElement?.querySelector(`#filterInput${this.idSuffix}`);
+		if (!filterInput || !this.doFilter) return;
+		filterInput.value = '';
+		await this.doFilter(false);
+	}
+
 	// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
 	_toRegExpSource(term) {
 		return strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'r');

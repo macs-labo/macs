@@ -195,6 +195,7 @@ function readFile(file) {
 				cropManager.setExcluder(excluder, false);
 			}
 			// 作物ツリーのチェック状態を視覚的に復元
+			await cropManager.clearFilter();
 			await cropManager.syncCheckState();
 			await searchCrop();
 		} catch (err) {

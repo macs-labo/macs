@@ -254,8 +254,10 @@ function readFile(file) {
 			currentListing = listingSelect.value;
 
 			checkedCrops = Array.isArray(loadedData.crops) ? loadedData.crops : [];
+			await cropManager.clearFilter();
 			await cropManager.syncCheckState();
 			await searchCrop();
+			await pestManager.clearFilter();
 
 			const pests = Array.isArray(loadedData.pests)
 				? loadedData.pests
