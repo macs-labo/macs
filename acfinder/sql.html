@@ -992,8 +992,8 @@ async function sequentialExecSQL(sql) {
 			// ローディング画面を表示して描画完了を待機
 			await waiting(true, `クエリ－ ${index + 1}/${queries.length} 実行中`);
 
+			let searchTime = -performance.now();
 			try {
-				let searchTime = -performance.now();
 				let result = db.exec(query);
 				searchTime += performance.now();
 
@@ -1019,7 +1019,7 @@ async function sequentialExecSQL(sql) {
 
 		// すべてのクエリ実行後に結果をチェック
 		if (tables.length === 0 && !tabExecuted) {
-			setToolbarText('<span class="success">実行成功（結果なし）</span>');
+			setToolbarText(`<span class="success">実行成功（結果なし）: ${(searchTime / 1000).toFixed(6)}秒</span>`);
 		}
 
 	} catch (error) {
@@ -1046,7 +1046,7 @@ async function batchExecSQL(sql) {
 		const results = db.exec(sql); // sql.jsは複数のステートメントを一度に実行できる
 		searchTime += performance.now();
 
-		let message = `<span class="success">一括実行成功</span>`;
+		let message = `<span class="success">一括実行成功: ${(searchTime / 1000).toFixed(6)}秒</span>`;
 
 		if (results.length > 0) {
 			// 複数の結果セットをそれぞれテーブルとして表示
