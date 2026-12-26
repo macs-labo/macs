@@ -197,6 +197,7 @@ function handleYakuzaiSelection(selected) {
 	if (bango) {
 		display.textContent = `${bango} ${meisho}${crops}`;
 		display.classList.remove("hidden");
+		const tableName = checkedCrops.length > 0 ? 't_chemTekiyo' : 'tv_meishoTekiyo';
 		// caption と sql 設定
 		const sqls = [
 			{ caption: '剤の概要', query: `
@@ -213,7 +214,7 @@ function handleYakuzaiSelection(selected) {
 				FROM kihon WHERE bango = '${bango}'
 			`},
 			{ caption: `「${bango} ${meisho}」の${sakumotsu}適用`, query: `
-				select * from t_chemTekiyo where bango = '${bango}'
+				select * from ${tableName} where bango = '${bango}'
 			`}
 		];
 		executeSQLsetGrid(sqls);
