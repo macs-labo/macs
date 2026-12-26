@@ -16,6 +16,8 @@ class ChemListManager {
 		this.filterCategory = null;
 		this.historyHelper = null;
 		this.idSuffix = '';
+		this._renderTimer = null;
+		this._flushRender = null; // 残りの描画を即時完了させるコールバック
 	}
 
 	/**
@@ -120,6 +122,30 @@ class ChemListManager {
 		}
 	}
 
+	_setupListeners() {
+		if (!this.filterButton || !this.filterInput) return;
+
+		this.historyHelper = new FilterHistoryHelper(
+			this.filterInput,
+			this.filterButton,
+			(saveHistory) => this._handleFilter(saveHistory),
+			{ storageKey: 'chemListFilterHistory', downward: true }
+		);
+
+		// 区分フィルター
+		if (this.filterCategory) {
+			this.filterCategory.addEventListener('change', () => this._handleFilter(false));
+		}
+
+		// ★改善1: ラジオボタンの変更イベントを親コンテナで一括処理（イベント委譲）
+		this.container.addEventListener('change', (e) => {
+			if (e.target.matches('input[type="radio"]')) {
+				this.selectedChem = e.target.value;
+				if (this.onChangeCallback) this.onChangeCallback(this.selectedChem);
+			}
+		});
+	}
+
 	/**
 	 * リストを更新・描画する
 	 * @param {Array} chems [{tsusho, tekiyo, keywords}]
@@ -131,10 +157,12 @@ class ChemListManager {
 			this.chems = chems;
 			this.itemRenderer = itemRenderer;
 			this.selectedChem = null;
-			this.render();
 
-			// フィルターの状態を維持
-			if (this.filterInput) {
+			// フィルター入力がある場合は全件描画が必要（またはデータ側で先に絞る）
+			const hasFilter = (this.filterInput?.value || '') !== '' || (this.filterCategory?.value || '') !== '';
+			this.render(!hasFilter);
+
+			if (hasFilter) {
 				this.filter(this.filterInput.value, this.filterCategory?.value || '');
 			}
 
@@ -144,8 +172,19 @@ class ChemListManager {
 		}
 	}
 
-	render() {
+	/**
+	 * @param {boolean} progressive trueの場合、初期表示分を即時描画し残りを分割描画する
+	 */
+	render(progressive = true) {
 		if (!this.container) return;
+
+		// 前回の分割描画タイマーが残っていればキャンセル
+		if (this._renderTimer) {
+			cancelAnimationFrame(this._renderTimer);
+			this._renderTimer = null;
+		}
+		this._flushRender = null;
+
 		const countSpan = `<span class="count">(${this.chems.length}/${this.chems.length})</span>`;
 		this.wrapper.querySelector('h3').innerHTML = `${this.title} ${countSpan}`;
 
@@ -161,21 +200,65 @@ class ChemListManager {
 		};
 
 		const renderer = this.itemRenderer || defaultRenderer;
+		const total = this.chems.length;
+		const INITIAL_CHUNK = 50;
+		const CHUNK_SIZE = 300;
 
-		const html = this.chems.map(row => renderer(row)).join('') + '<p class="nodata hidden">該当する薬剤が見つかりませんでした。</p>';
+		// 1. 最初の80件を即座に描画
+		const firstLimit = progressive ? Math.min(INITIAL_CHUNK, total) : total;
+		let initialHtml = '';
+		for (let i = 0; i < firstLimit; i++) {
+			initialHtml += renderer(this.chems[i]);
+		}
+		initialHtml += '<p class="nodata hidden">該当する薬剤が見つかりませんでした。</p>';
+		this.container.innerHTML = initialHtml;
 
-		this.container.innerHTML = html;
+		// 2. 残りがある場合はバックグラウンドで分割描画
+		if (firstLimit < total) {
+			let index = firstLimit;
+			const nodataEl = this.container.querySelector('.nodata');
 
-		// ラジオボタンの変更イベント
-		this.container.querySelectorAll('input[type="radio"]').forEach(radio => {
-			radio.addEventListener('change', (e) => {
-				this.selectedChem = e.target.value;
-				if (this.onChangeCallback) this.onChangeCallback(this.selectedChem);
-			});
-		});
+			// 指定件数分を描画する共通関数
+			const appendChunk = (limit) => {
+				let chunkHtml = '';
+				for (; index < limit; index++) {
+					chunkHtml += renderer(this.chems[index]);
+				}
+				if (chunkHtml) {
+					nodataEl.insertAdjacentHTML('beforebegin', chunkHtml);
+				}
+			};
+
+			const renderNextChunk = () => {
+				appendChunk(Math.min(index + CHUNK_SIZE, total));
+				if (index < total) {
+					this._renderTimer = requestAnimationFrame(renderNextChunk);
+				} else {
+					this._renderTimer = null;
+					this._flushRender = null;
+				}
+			};
+
+			// 外部（filter等）から呼ばれたら、タイマーを止めて残りを一気に描画する
+			this._flushRender = () => {
+				if (this._renderTimer) {
+					cancelAnimationFrame(this._renderTimer);
+					this._renderTimer = null;
+				}
+				appendChunk(total);
+				this._flushRender = null;
+			};
+
+			this._renderTimer = requestAnimationFrame(renderNextChunk);
+		}
 	}
 
 	filter(inputText = '', catText = '') {
+		// ★追加: バックグラウンド描画が途中なら、絞り込み前に全件DOM化を完了させる
+		if (this._flushRender) {
+			this._flushRender();
+		}
+
 		// 絞込語を正規表現に変換する。入力中のメタキャラクタはエスケープして文字そのものとして扱う
 		const toRegExpSource = (term, opt) => strconv(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), opt);
 

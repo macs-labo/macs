@@ -2,20 +2,9 @@
   Agricultural Chemicals Information Database Browser
   テンポラリテーブル、ビュー作成
 */
---// tSeibun  総使用回数における有効成分表示用
---// 2025.3.16  javascript sql.js用　修正
-begin transaction;
-drop table if exists tSeibun;
-create temp table tSeibun as select distinct ippanmei, seibun, seibun as shoryaku, ippanmei as kanryaku from seibun where ippanmei != seibun;
-update tSeibun set shoryaku = re_replace('.*及び([A-Z\-]+)(.*)', shoryaku, '($1)$2') where shoryaku regexp '及び[A-Z]+';
-update tSeibun set shoryaku = re_replace('.*及び(.*?)([A-Z\-]+)', shoryaku, '$1($2)') where shoryaku regexp '及び.*?[A-Z]+';
-update tSeibun set kanryaku = re_replace('^('||seibun||')(.*)', kanryaku, '$1($2)') where kanryaku like seibun||'%';
-update tSeibun set kanryaku = re_replace('(.*?)('||seibun||')$', kanryaku, '($1)$2') where kanryaku like '%'||seibun;
-update tSeibun set kanryaku = re_replace('(.+?)([A-Z\-]+.*)', kanryaku, '$1($2)') where seibun like '%及び%' and kanryaku regexp '.+[A-Z]+.*$';
-update tSeibun set kanryaku = re_replace('([A-Z\-]+)(.*)', kanryaku, '($1)$2') where seibun like '%及び%' and kanryaku regexp '^[A-Z]+';
-commit;
--- rac view 再作成
---drop view if exists rac; --DB を read only にしたため、spec.rac の削除不可、temp view rac でオーバーライド
+
+-- spec.rac view を temp view rac でオーバーライド
+--drop view if exists rac; --DB を read only にしたため、spec.rac の削除不可、
 create temp view rac as
   select ippanmei, gd_concat(', ', keito) as keito, 
     gd_concat(', ', mid) as mid, 
@@ -26,8 +15,8 @@ create temp view rac as
   left join rac_sg using(sid) 
   left join rac_mg using(mid) 
   group by ippanmei;
+
 --//系統分類対応ビュー作成 2025.12.1 ojas 追加
-BEGIN TRANSACTION;
 DROP VIEW IF EXISTS kihon;
 CREATE TEMP VIEW kihon AS
 SELECT DISTINCT
@@ -61,14 +50,18 @@ LEFT JOIN rac AS r USING(ippanmei)
 LEFT JOIN ojas_shurui AS o1 USING(shurui)
 LEFT JOIN ojas_keito AS o2 USING(keito)
 LEFT JOIN ojas_seibun AS o3 USING(seibun);
-COMMIT;
+
 --有機JAS使用可能、特別栽培無カウント成分を含む農薬のリスト 2025.12.1 追加
-BEGIN TRANSACTION;
 DROP TABLE IF EXISTS t_tokusai;
 CREATE TEMP TABLE t_tokusai AS
-SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango;
-DELETE FROM t_tokusai WHERE kongo > cojas;
-COMMIT;
+WITH cteTokusai AS (SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango)
+SELECT * FROM cteTokusai WHERE kongo <= cojas;
+/*
+DROP VIEW IF EXISTS t_tokusai;
+CREATE TEMP VIEW t_tokusai AS
+WITH cteTokusai AS (SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango)
+SELECT * FROM cteTokusai WHERE kongo <= cojas;
+*/
 
 /* acis.zip 標準ビュー concat 書き換え 2025.10.11 追加 */
 drop view if exists vs_sakumotsu;
@@ -77,6 +70,7 @@ drop view if exists vs_sakumotsu2;
 CREATE TEMP VIEW vs_sakumotsu2 as select class, idsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く)' order by idsaku;
 
 /* ACFinderBE 用 tekiyo テンポラリテーブル 2025.10.10 追加*/
+BEGIN TRANSACTION;
 drop table if exists t_tekiyo;
 create temp table t_tekiyo as
 with racinfo as (
@@ -112,6 +106,7 @@ update t_tekiyo set yuko5 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+'
 /* t_tekiyo index 2025.10.13 追加 */
 drop index if exists t_tekiyoIdx;
 create index t_tekiyoIdx on t_tekiyo (bango, meisho, tsusho, shurui,sakumotsu, byochu, mokuteki, mid1, mid2, mid3, mid4, mid5);
+COMMIT;
 
 /*
 @template: {
