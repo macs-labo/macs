@@ -2,6 +2,7 @@
   Agricultural Chemicals Information Database Browser
   テンポラリテーブル、ビュー作成
 */
+
 -- spec.rac view を temp view rac でオーバーライド
 --drop view if exists rac; --DB を read only にしたため、spec.rac の削除不可、
 create temp view rac as
@@ -51,12 +52,10 @@ LEFT JOIN ojas_keito AS o2 USING(keito)
 LEFT JOIN ojas_seibun AS o3 USING(seibun);
 
 --有機JAS使用可能、特別栽培無カウント成分を含む農薬のリスト 2025.12.1 追加
-BEGIN TRANSACTION;
 DROP TABLE IF EXISTS t_tokusai;
 CREATE TEMP TABLE t_tokusai AS
 WITH cteTokusai AS (SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango)
 SELECT * FROM cteTokusai WHERE kongo <= cojas;
-COMMIT;
 /*
 DROP VIEW IF EXISTS t_tokusai;
 CREATE TEMP VIEW t_tokusai AS
@@ -71,7 +70,7 @@ drop view if exists vs_sakumotsu2;
 CREATE TEMP VIEW vs_sakumotsu2 as select class, idsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く)' order by idsaku;
 
 /* ACFinderBE 用 tekiyo テンポラリテーブル 2025.10.10 追加*/
-begin transaction;
+BEGIN TRANSACTION;
 drop table if exists t_tekiyo;
 create temp table t_tekiyo as
 with racinfo as (
@@ -107,7 +106,7 @@ update t_tekiyo set yuko5 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+'
 /* t_tekiyo index 2025.10.13 追加 */
 drop index if exists t_tekiyoIdx;
 create index t_tekiyoIdx on t_tekiyo (bango, meisho, tsusho, shurui,sakumotsu, byochu, mokuteki, mid1, mid2, mid3, mid4, mid5);
-commit;
+COMMIT;
 
 /*
 @template: {
