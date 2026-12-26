@@ -987,13 +987,14 @@ async function sequentialExecSQL(sql) {
 	// テーブルインスタンスをクリア
 	tables = resetTables(tables);
 	try {
+		let totalTime = -performance.now()
 		// クエリを逐次実行
 		for (const [index, query] of queries.entries()) {
 			// ローディング画面を表示して描画完了を待機
 			await waiting(true, `クエリ－ ${index + 1}/${queries.length} 実行中`);
 
-			let searchTime = -performance.now();
 			try {
+				let searchTime = -performance.now();
 				let result = db.exec(query);
 				searchTime += performance.now();
 
@@ -1016,10 +1017,11 @@ async function sequentialExecSQL(sql) {
 				await waiting(false);
 			}
 		}
+		totalTime += performance.now();
 
 		// すべてのクエリ実行後に結果をチェック
 		if (tables.length === 0 && !tabExecuted) {
-			setToolbarText(`<span class="success">実行成功（結果なし）: ${(searchTime / 1000).toFixed(6)}秒</span>`);
+			setToolbarText(`<span class="success">実行成功（結果なし）: ${(totalTime / 1000).toFixed(6)}秒</span>`);
 		}
 
 	} catch (error) {
@@ -1053,7 +1055,7 @@ async function batchExecSQL(sql) {
 			results.forEach((result, index) => {
 				const option = {
 					// 最後の結果セットにのみ合計実行時間を表示
-					searchTime: (index === results.length - 1) ? searchTime : undefined,
+					// searchTime: (index === results.length - 1) ? searchTime : undefined,
 					hideFooterU20: false
 				};
 				const custom = captionList.length ? captionList[0] : '';
