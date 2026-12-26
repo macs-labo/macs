@@ -1048,7 +1048,7 @@ async function batchExecSQL(sql) {
 		const results = db.exec(sql); // sql.jsは複数のステートメントを一度に実行できる
 		searchTime += performance.now();
 
-		let message = `<span class="success">一括実行成功: ${(searchTime / 1000).toFixed(6)}秒</span>`;
+		let message = `<span class="success">一括実行成功</span>`;
 
 		if (results.length > 0) {
 			// 複数の結果セットをそれぞれテーブルとして表示
@@ -1071,6 +1071,7 @@ async function batchExecSQL(sql) {
 		} else {
 			message += '（結果セットなし）';
 		}
+		message += `: ${(searchTime / 1000).toFixed(6)}秒`;
 		setToolbarText(message);
 	} catch (error) {
 		setToolbarText(`<span class="error">エラー: ${error.message}</span>`);
