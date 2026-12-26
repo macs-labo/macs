@@ -1055,7 +1055,7 @@ async function batchExecSQL(sql) {
 			results.forEach((result, index) => {
 				const option = {
 					// 最後の結果セットにのみ合計実行時間を表示
-					// searchTime: (index === results.length - 1) ? searchTime : undefined,
+					searchTime: (index === results.length - 1) ? searchTime : undefined,
 					hideFooterU20: false
 				};
 				const custom = captionList.length ? captionList[0] : '';
@@ -1067,11 +1067,10 @@ async function batchExecSQL(sql) {
 					captionList.shift(); // テーブルが作られたので @caption を 1 つ消費
 				}
 			});
-			message += ` (${results.length}個の結果)`;
+			message += ` (${results.length}個の結果)</span>`;
 		} else {
-			message += '（結果セットなし）';
+			message += `（結果セットなし）: ${(searchTime / 1000).toFixed(6)}秒</span>`;
 		}
-		message += `: ${(searchTime / 1000).toFixed(6)}秒</span>`;
 		setToolbarText(message);
 	} catch (error) {
 		setToolbarText(`<span class="error">エラー: ${error.message}</span>`);
