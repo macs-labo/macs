@@ -852,26 +852,6 @@ async function showYakuzaiTekiyo(yakuzaiName) {
 
 	let results = [];
 	try {
-		// 薬剤の適用候補をすべて取得するためのSQL文をここに記述
-		// d_concat は重複連結 mid1〜mid5 に同じ rac が含まれる場合に対応
-		/*
-			--seibun1,
-			(ifnull((select seibun from tSeibun where ippanmei = seibun1),seibun1)),
-			--seibun2,
-			(ifnull((select seibun from tSeibun where ippanmei = seibun2),seibun2)),
-			--seibun3,
-			(ifnull((select seibun from tSeibun where ippanmei = seibun3),seibun3)),
-			--seibun4,
-			(ifnull((select seibun from tSeibun where ippanmei = seibun4),seibun4)),
-			--seibun5) 
-			(ifnull((select seibun from tSeibun where ippanmei = seibun5),seibun5))
-			-- 
-				n_concat(' ', seibun1, '['||(select seibun from tSeibun where ippanmei = seibun1)||']') , 
-				n_concat(' ', seibun2, '['||(select seibun from tSeibun where ippanmei = seibun2)||']') , 
-				n_concat(' ', seibun3, '['||(select seibun from tSeibun where ippanmei = seibun3)||']') , 
-				n_concat(' ', seibun4, '['||(select seibun from tSeibun where ippanmei = seibun4)||']') , 
-				n_concat(' ', seibun5, '['||(select seibun from tSeibun where ippanmei = seibun5)||']')  
-		*/
 		const sql = `
 			SELECT sakumotsu, 
 			gn_concat('<br>',json_array(byochu)) as byochu,
