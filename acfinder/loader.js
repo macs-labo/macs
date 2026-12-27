@@ -28,7 +28,7 @@ var lastUpdate = '';
 var currentDbUpdate = '';
 var dbStatusCached = false;
 
-const github = 'https://githubusercontent.com';
+const github = 'https://raw.githubusercontent.com/macs-labo/macs';
 const previewBranchMatch = window.location.hostname.match(/^macs-git-(.+?)-[^.]+\.vercel\.app$/);
 const dbBranch = previewBranchMatch ? previewBranchMatch[1] : 'main';
 const datdir = `${github}/${dbBranch}/data/`;
