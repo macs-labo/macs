@@ -1,3 +1,33 @@
+name: Manual and Scheduled Database Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Update Target'
+        required: true
+        default: 'spec'
+        type: choice
+        options: [spec, acis, both]
+      force_update:
+        description: 'Force update (add update=1)'
+        type: boolean
+        default: false
+      sync_mode:
+        description: 'Remote Sync Mode'
+        required: true
+        default: 'fully_sync'
+        type: choice
+        options: [fully_sync, dbupdate_only, site_sync_only, push_notification_only]
+
+  schedule:
+    - cron: '10 0-6/1 * * 1-5'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
 jobs:
   update-db:
     runs-on: ubuntu-latest
