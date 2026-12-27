@@ -28,8 +28,10 @@ var lastUpdate = '';
 var currentDbUpdate = '';
 var dbStatusCached = false;
 
-const github = 'https://raw.githubusercontent.com/macs-labo/macs';
-const datdir = `${github}/main/data/`;
+const github = 'https://githubusercontent.com';
+const previewBranchMatch = window.location.hostname.match(/^macs-git-(.+?)-[^.]+\.vercel\.app$/);
+const dbBranch = previewBranchMatch ? previewBranchMatch[1] : 'main';
+const datdir = `${github}/${dbBranch}/data/`;
 const maindb = 'acis';
 const subdb  = 'spec';
 const local  = window.location.protocol.indexOf('file:') === 0;
