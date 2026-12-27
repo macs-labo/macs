@@ -18,7 +18,7 @@ on:
         required: true
         default: 'fully_sync'
         type: choice
-        options: [fully_sync, dbupdate_only, site_sync_only, push_notification_only]
+        options: [fully_sync, dbupdate_only, push_notification_only]
 
   schedule:
     - cron: '10 0-6/1 * * 1-5'
