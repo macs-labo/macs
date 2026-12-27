@@ -51,17 +51,9 @@ LEFT JOIN ojas_shurui AS o1 USING(shurui)
 LEFT JOIN ojas_keito AS o2 USING(keito)
 LEFT JOIN ojas_seibun AS o3 USING(seibun);
 
---有機JAS使用可能、特別栽培無カウント成分を含む農薬のリスト 2025.12.1 追加
-DROP TABLE IF EXISTS t_tokusai;
-CREATE TEMP TABLE t_tokusai AS
-WITH cteTokusai AS (SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango)
-SELECT * FROM cteTokusai WHERE kongo <= cojas;
-/*
+--有機JAS使用可能、特別栽培無カウント成分を含む農薬のリスト tokusai テーブルに tsusho を追加するビュー　2026.12.27 ビューに変更
 DROP VIEW IF EXISTS t_tokusai;
-CREATE TEMP VIEW t_tokusai AS
-WITH cteTokusai AS (SELECT bango, tsusho, kongo, count(ojas) AS cojas, max(if(tsusho = 'エコピタ液剤', '特栽(認証団体によって取扱いが異なる)', ojas)) AS ojas FROM kihon WHERE ojas != '' GROUP BY bango)
-SELECT * FROM cteTokusai WHERE kongo <= cojas;
-*/
+CREATE TEMP VIEW t_tokusai AS SELECT bango, tsusho, ojas FROM tokusai LEFT JOIN (SELECT bango, tsusho FROM m_kihon) USING(bango);
 
 /* acis.zip 標準ビュー concat 書き換え 2025.10.11 追加 */
 drop view if exists vs_sakumotsu;
@@ -69,44 +61,8 @@ CREATE TEMP VIEW vs_sakumotsu as select level, xidsaku, toroku, shukakubui, saku
 drop view if exists vs_sakumotsu2;
 CREATE TEMP VIEW vs_sakumotsu2 as select class, idsaku, toroku, shukakubui, sakumotsu, betsumei, gunmei, strconv(n_concat('、', sakumotsu, ruby, betsumei, gunmei), 'kw') as keywords from m_sakumotsu where toroku in (1, 2) and sakumotsu not like '%除く)' order by idsaku;
 
-/* ACFinderBE 用 tekiyo テンポラリテーブル 2025.10.10 追加*/
-BEGIN TRANSACTION;
-drop table if exists t_tekiyo;
-create temp table t_tekiyo as
-with racinfo as (
-	select ippanmei, ifnull(seibun, ippanmei) as seibun, iso, mid, keito, fgroup, risk 
-	from rac
-	left join iso using(ippanmei)
-	left join (select distinct ippanmei, seibun from seibun) using(ippanmei)
-)
-select 
-	bango, meisho, k.tsusho as tsusho, shurui, dokusei as seizaidokusei, sakumotsu, byochu, mokuteki, baisu, ekiryo, jiki, kaisu,
-	hoho, basho, jikan, ondo, dojo, chitai, tekiyaku, k.kongo as kongo,
-	seibun1, r1.seibun as yuko1, r1.iso as iso1, kaisu1, r1.mid as mid1, r1.keito as keito1, r1.fgroup as rem1, r1.risk as risk1,
-	seibun2, r2.seibun as yuko2, r2.iso as iso2, kaisu2, r2.mid as mid2, r2.keito as keito2, r2.fgroup as rem2, r2.risk as risk2,
-	seibun3, r3.seibun as yuko3, r3.iso as iso3, kaisu3, r3.mid as mid3, r3.keito as keito3, r3.fgroup as rem3, r3.risk as risk3,
-	seibun4, r4.seibun as yuko4, r4.iso as iso4, kaisu4, r4.mid as mid4, r4.keito as keito4, r4.fgroup as rem4, r4.risk as risk4,
-	seibun5, r5.seibun as yuko5, r5.iso as iso5, kaisu5, r5.mid as mid5, r5.keito as keito5, r5.fgroup as rem5, r5.risk as risk5,
-	yoto as seizaiyoto, koka as seizaikoka, ojas as seizaiojas, zaikei, torokubi, ryakusho
-from m_tekiyo
-left join m_kihon as k using (bango)
-left join seizai using (bango)
-left join t_tokusai using (bango)
-left join racinfo r1 on r1.ippanmei = seibun1
-left join racinfo r2 on r2.ippanmei = seibun2
-left join racinfo r3 on r3.ippanmei = seibun3
-left join racinfo r4 on r4.ippanmei = seibun4
-left join racinfo r5 on r5.ippanmei = seibun5;
-/* RAC コードがない成分の有効成分名追加 2026.9.25 追加 */
-update t_tekiyo set yuko1 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+', shurui, ''), '・', '|') + ')', seibun1, '$1') where shurui not like '%展着剤' and yuko1 is null and seibun1 is not null;
-update t_tekiyo set yuko2 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+', shurui, ''), '・', '|') + ')', seibun2, '$1') where shurui not like '%展着剤' and yuko2 is null and seibun2 is not null;
-update t_tekiyo set yuko3 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+', shurui, ''), '・', '|') + ')', seibun3, '$1') where shurui not like '%展着剤' and yuko3 is null and seibun3 is not null;
-update t_tekiyo set yuko4 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+', shurui, ''), '・', '|') + ')', seibun4, '$1') where shurui not like '%展着剤' and yuko4 is null and seibun4 is not null;
-update t_tekiyo set yuko5 = re_replace('(' + replace(re_replace('[^ァ-ヺ・]+', shurui, ''), '・', '|') + ')', seibun5, '$1') where shurui not like '%展着剤' and yuko5 is null and seibun5 is not null;
-/* t_tekiyo index 2025.10.13 追加 */
-drop index if exists t_tekiyoIdx;
-create index t_tekiyoIdx on t_tekiyo (bango, meisho, tsusho, shurui,sakumotsu, byochu, mokuteki, mid1, mid2, mid3, mid4, mid5);
-COMMIT;
+/* ACFinderBE 用 x_tekiyo テーブルに t_tekiyo でアクセスするためのテンポラリビュー 2026.12.27 ビューに変更 */
+DROP VIEW IF EXISTS t_tekiyo;
 
 /*
 @template: {
@@ -116,7 +72,7 @@ COMMIT;
 }
 */
 
-/* 作物/病害虫タブ用 tv_tsushoTekiyo ビュー */
+/* 作物/病害虫タブ用 tv_tsushoTekiyo ビュー 2026.12.27 x_tekiyo ベースに変更 */
 drop view if exists tv_tsushoTekiyo;
 create temp view tv_tsushoTekiyo as
 select distinct
@@ -129,10 +85,10 @@ select distinct
 	seibun4, yuko4, kaisu4, mid4, keito4, rem4, risk4,
 	seibun5, yuko5, kaisu5, mid5, keito5, rem5, risk5,
 	kongo, seizaiyoto, seizaikoka, seizaiojas
-from t_tekiyo left join tsushoruby as t using (tsusho) left join m_sakumotsu as s using (sakumotsu) left join m_byochu as b using (byochu)
+from x_tekiyo left join tsushoruby as t using (tsusho) left join m_sakumotsu as s using (sakumotsu) left join m_byochu as b using (byochu)
 order by t.ruby, s.ruby, idbyochu;
 
-/* 薬剤タブ用 tv_meishoTekiyo ビュー */
+/* 薬剤タブ用 tv_meishoTekiyo ビュー 2026.12.27 x_tekiyo ベースに変更 */
 drop view if exists tv_meishoTekiyo;
 create temp view tv_meishoTekiyo as
 select
@@ -145,5 +101,5 @@ select
 	seibun4, yuko4, kaisu4, mid4, keito4, rem4, risk4,
 	seibun5, yuko5, kaisu5, mid5, keito5, rem5, risk5,
 	kongo, seizaiyoto, seizaikoka, seizaidokusei, zaikei, shurui, tsusho, meisho, bango
-from t_tekiyo left join m_sakumotsu using (sakumotsu) left join m_byochu using (byochu)
+from x_tekiyo left join m_sakumotsu using (sakumotsu) left join m_byochu using (byochu)
 order by ruby, idbyochu;
