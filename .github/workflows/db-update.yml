@@ -120,6 +120,20 @@ jobs:
           echo "spec_changed=$SPEC_CHANGED" >> $GITHUB_OUTPUT
 
           if ! git diff --staged --quiet; then
+            # acis.zip または spec.zip が変更された場合、data/update.json を更新（全ブランチ共通）
+            if [[ "$ACIS_CHANGED" == "true" || "$SPEC_CHANGED" == "true" ]]; then
+              ACIS_CHANGED="$ACIS_CHANGED" SPEC_CHANGED="$SPEC_CHANGED" node -e '
+                const fs = require("fs");
+                const file = "data/update.json";
+                const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+                const now = new Date().toISOString();
+                if (process.env.ACIS_CHANGED === "true") data["acis.zip"] = now;
+                if (process.env.SPEC_CHANGED === "true") data["spec.zip"] = now;
+                fs.writeFileSync(file, JSON.stringify(data, null, "\t") + "\n");
+              '
+              git add data/update.json
+            fi
+
             if [[ "$IS_MAIN" == "true" ]]; then
               TAG=""
               TITLE=""
@@ -171,7 +185,7 @@ jobs:
                 git push -f origin "refs/tags/$TAG"
               fi
             else
-              # main 以外のブランチでは DB の更新・プッシュのみ実行
+              # main 以外のブランチでは DB と update.json の更新・プッシュのみ実行
               git commit -m "Update databases on ${CURRENT_BRANCH} [skip ci]"
               git push origin "$CURRENT_BRANCH"
             fi
