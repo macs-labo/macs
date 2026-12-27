@@ -63,6 +63,7 @@ CREATE TEMP VIEW vs_sakumotsu2 as select class, idsaku, toroku, shukakubui, saku
 
 /* ACFinderBE 用 x_tekiyo テーブルに t_tekiyo でアクセスするためのテンポラリビュー 2026.12.27 ビューに変更 */
 DROP VIEW IF EXISTS t_tekiyo;
+CREATE TEMP VIEW t_tekiyo AS SELECT * FROM x_tekiyo;
 
 /*
 @template: {
