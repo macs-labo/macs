@@ -224,7 +224,7 @@ while ($line = rtrim(mb_convert_encoding(fgets($fh), 'UTF-8', 'SJIS-win'))) {
   $db->exec("insert into tekiyo values ($line);");
 }
 $sql = <<<TEKIYO2
-drop table if exists m_tekiyo;
+--drop table if exists m_tekiyo;
 drop table if exists t_tekiyo;
 create temp table t_tekiyo (bango integer,sakumotsu varchar,basho varchar,byochu varchar,mokuteki varchar,baisu varchar,ekiryo varchar,jiki varchar,kaisu varchar,hoho varchar,jikan varchar,ondo varchar,dojo varchar,chitai varchar,tekiyaku varchar,kaisu1 varchar,kaisu2 varchar,kaisu3 varchar,kaisu4 varchar,kaisu5 varchar);
 insert into t_tekiyo (bango,sakumotsu,basho,byochu,mokuteki,baisu,ekiryo,jiki,kaisu,hoho,jikan,ondo,dojo,chitai,tekiyaku,kaisu1,kaisu2,kaisu3,kaisu4,kaisu5) select bango,sakumotsu,basho,byochu,mokuteki,baisu,ekiryo,jiki,kaisu,hoho,jikan,ondo,dojo,chitai,tekiyaku,kaisu1,kaisu2,kaisu3,kaisu4,kaisu5 from tekiyo;
